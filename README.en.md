@@ -2,7 +2,7 @@
 
 **BMW iDrive 7 CarPlay Cluster Lane Guidance & Adaptive Frosted Navigation Cards**
 
-[中文 README](./README.md) · [AI Install Prompt](#installation-copy-prompt-to-your-ai-agent) · [Attribution Notice](./NOTICE)
+[中文 README](./README.md) · [Quick Install](#quick-install) · [Before You Install](#before-you-install) · [Attribution Notice](./NOTICE)
 
 > **Free & Open Source · GPL-3.0 · Author: Benn**
 > Refined across **21 iterations** and **48 real-road vehicle test cases** on BMW iDrive 7 (MGU). Built as a drop-in overlay enhancement on top of `cluster-render` + `waze-on-cluster`, with deep support for **Amap (高德)** and **Baidu Maps (百度地图)** alongside Apple-inspired day/night frosted glass aesthetics.
@@ -56,16 +56,24 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 
 ---
 
-## Installation (Copy Prompt to Your AI Agent)
+## Quick Install
 
-Once connected to your head unit, **simply copy and paste the prompt below** into your AI agent (WorkBuddy / Codex / Claude, etc.). It will automatically read the deployment rules in this repository, back up existing files locally, run Node 8 syntax checks, keep read-only `/etc` untouched when unchanged, hot-reload the cards, and roll back automatically on any failure:
+Connect to your head unit, **copy the prompt below**, and send it directly to your AI agent (WorkBuddy / Codex / Claude, etc.) for automatic safe installation with backup & rollback:
 
-```text
-Please install BMW-iD7-CarPlay-Cards-Pro from https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro on my BMW iDrive 7 head unit.
-First read skills/install-bmw-id7-cards-pro/SKILL.md in that repository and strictly follow all prerequisites, local backup steps, Node 8 syntax checks, read-only rootfs protection, hot-reload deployment, optional RAM-disk log setup, and rollback rules. Never restart waze-on-cluster or cluster-render. Report the final verification status when done.
-```
+> [!TIP]
+> **AI One-Click Install Prompt (Copy & Send)**
+>
+> ```text
+> Please install BMW-iD7-CarPlay-Cards-Pro from https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro on my BMW iDrive 7 head unit.
+> First read skills/install-bmw-id7-cards-pro/SKILL.md in that repository and strictly follow all prerequisites, local backup steps, Node 8 syntax checks, read-only rootfs protection, hot-reload deployment, optional RAM-disk log setup, and rollback rules. Never restart waze-on-cluster or cluster-render. Report the final verification status when done.
+> ```
 
-> **Avoid overwrites**: Please **do not update `carplay-dashboard` (navigation cards) from the store** after installing. If it gets overwritten accidentally, simply send the prompt above to your AI agent again to restore `BMW-iD7-CarPlay-Cards-Pro` in under a minute.
+---
+
+## Before You Install
+
+- **First-time users**: This repository does not bundle base projection binaries. If CarPlay cluster projection is not yet installed, install upstream `cluster-render` and `waze-on-cluster` first, then send the prompt above.
+- **Avoid store overwrites**: Please **do not update `carplay-dashboard` (navigation cards) from the store** after installing. If it gets overwritten accidentally, simply re-send the prompt above to restore `BMW-iD7-CarPlay-Cards-Pro` in under a minute.
 
 ---
 

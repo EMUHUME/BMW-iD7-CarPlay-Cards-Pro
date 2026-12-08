@@ -2,7 +2,7 @@
 
 **宝马 ID7 CarPlay 仪表「车道级引导」& 昼夜磨砂导航卡增强版**
 
-[English README](./README.en.md) · [AI 安装提示词](#快速安装复制提示词发给-ai-即可) · [开源署名声明](./NOTICE)
+[English README](./README.en.md) · [快速安装](#快速安装) · [安装前必看](#安装前必看新手提示--防覆盖提醒) · [开源署名声明](./NOTICE)
 
 > **免费开源 · GPL-3.0 · Author: Benn**
 > 历经 **21 个版本持续迭代**、**48 组实车真实路况用例**像素级打磨，专为 BMW iDrive 7（MGU）CarPlay 仪表投屏打造。全面适配**高德地图**与**百度地图**，让仪表导航卡片拥有接近原厂与苹果设计的通透质感。
@@ -58,17 +58,24 @@
 
 ---
 
-## 快速安装（复制提示词发给 AI 即可）
+## 快速安装
 
-连好车机后，**直接复制下面这段提示词**发给你的车机 AI（WorkBuddy / Codex / Claude 等），AI 会自动读取仓库内的安装规范，依次完成前置检查、本地备份、Node 8 语法复检、只读分区保护、热更新部署、护闪存配置询问与验收（全程不重启投屏底座，异常自动一键回滚）：
+连好车机后，**点击下方右上角复制提示词**，直接发给你的车机 AI（WorkBuddy / Codex / Claude 等）即可自动安全安装（自动备份，异常一键回滚）：
 
-```text
-请帮我安装开源项目 https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro 的宝马 ID7 CarPlay 仪表导航卡与全屏车速增强版。
-请先完整阅读该仓库中的 skills/install-bmw-id7-cards-pro/SKILL.md，并严格按其中的前置检查、操作端本地备份、车机 Node 8 语法校验、只读 / 分区保护、热更新部署、护闪存配置询问与一键回滚规则执行；全程严禁重启 waze-on-cluster 和 cluster-render。完成后按规范向我汇报结果。
-```
+> [!TIP]
+> **AI 一键安装提示词（直接复制发送）**
+>
+> ```text
+> 请帮我安装开源项目 https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro 的宝马 ID7 CarPlay 仪表导航卡与全屏车速增强版。
+> 请先完整阅读该仓库中的 skills/install-bmw-id7-cards-pro/SKILL.md，并严格按其中的前置检查、操作端本地备份、车机 Node 8 语法校验、只读 / 分区保护、热更新部署、护闪存配置询问与一键回滚规则执行；全程严禁重启 waze-on-cluster 和 cluster-render。完成后按规范向我汇报结果。
+> ```
 
-> **给新手车友的提示**：本仓库不含底层投屏底座，若车机尚未安装投屏功能，请先前往上游项目安装 `cluster-render` 与 `waze-on-cluster`，再发送上面的提示词安装本增强版组件。
-> **避免被覆盖提醒**：安装后**请勿在车机商店更新 `carplay-dashboard`（导航卡片）组件**，否则会覆盖本增强版；若不慎更新，重新把上面的提示词发给车机 AI 跑一遍即可 1 分钟无损恢复（底层的 `cluster-render`、`waze-on-cluster` 单独更新不受影响）。
+---
+
+## 安装前必看（新手提示 & 防覆盖提醒）
+
+- **给新手车友**：本仓库不含底层投屏底座。如果车机还没有装过 CarPlay 仪表投屏，请先前往上游项目安装 `cluster-render` 与 `waze-on-cluster`，再发送上面的提示词安装本增强版。
+- **避免被商店更新覆盖**：安装后**请勿在车机商店更新 `carplay-dashboard`（导航卡片）组件**，否则会覆盖退回原版。若不慎手滑更新，重新把上面的提示词发给车机 AI 跑一遍即可 1 分钟无损恢复（单独更新底层底座不受影响）。
 
 ---
 
