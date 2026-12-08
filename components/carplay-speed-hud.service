@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Project: bmw-id7-carplay-cards-pro | Author: Benn
+# Project: BMW-iD7-CarPlay-Cards-Pro | Author: Benn
 [Unit]
 Description=CarPlay speed HUD overlay
 RequiresMountsFor=/var/opt

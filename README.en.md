@@ -1,8 +1,8 @@
-# bmw-id7-carplay-cards-pro
+# BMW-iD7-CarPlay-Cards-Pro
 
 **BMW iDrive 7 CarPlay Cluster Lane Guidance & Adaptive Frosted Navigation Cards**
 
-[中文 README](./README.md) · [AI One-Click Install Skill](./skills/install-bmw-id7-cards-pro/SKILL.md) · [Attribution Notice](./NOTICE)
+[中文 README](./README.md) · [AI Install Prompt](#installation-copy-prompt-to-your-ai-agent) · [Attribution Notice](./NOTICE)
 
 > **Free & Open Source · GPL-3.0 · Author: Benn**
 > Refined across **21 iterations** and **48 real-road vehicle test cases** on BMW iDrive 7 (MGU). Built as a drop-in overlay enhancement on top of `cluster-render` + `waze-on-cluster`, with deep support for **Amap (高德)** and **Baidu Maps (百度地图)** alongside Apple-inspired day/night frosted glass aesthetics.
@@ -20,7 +20,7 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 
 ## Key Improvements vs. Upstream / Stock
 
-| Area | Upstream / Stock | `bmw-id7-carplay-cards-pro` (v21) |
+| Area | Upstream / Stock | `BMW-iD7-CarPlay-Cards-Pro` (v21) |
 |---|---|---|
 | **Navigation Apps** | Protocol card blank on Amap/Baidu; stock capture misses Baidu | **Full Amap + Baidu Maps support** (split / fullscreen / 2D / 3D / top toolbar) |
 | **Theme Matrix** | Edge cases in light car theme / bright daytime maps | Full **8-mode matrix** (Dark/Light HMI × Night/Day Map × Split/Fullscreen) |
@@ -56,17 +56,22 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 
 ---
 
-## Installation (AI-Assisted Safe Install)
+## Installation (Copy Prompt to Your AI Agent)
 
-Provide [`skills/install-bmw-id7-cards-pro/SKILL.md`](./skills/install-bmw-id7-cards-pro/SKILL.md) to your head-unit AI agent (WorkBuddy / Codex / Claude, etc.). It automatically verifies prerequisites, creates local backups, runs Node 8 syntax checks, skips read-only `/etc` when unchanged, hot-reloads the cards, and rolls back automatically on any failure.
+Once connected to your head unit, **simply copy and paste the prompt below** into your AI agent (WorkBuddy / Codex / Claude, etc.). It will automatically read the deployment rules in this repository, back up existing files locally, run Node 8 syntax checks, keep read-only `/etc` untouched when unchanged, hot-reload the cards, and roll back automatically on any failure:
 
-> **Avoid overwrites**: Please **do not update `carplay-dashboard` (navigation cards) from the store** after installing. If it gets overwritten accidentally, simply re-run the AI install skill to restore `bmw-id7-carplay-cards-pro` in under a minute.
+```text
+Please install BMW-iD7-CarPlay-Cards-Pro from https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro on my BMW iDrive 7 head unit.
+First read skills/install-bmw-id7-cards-pro/SKILL.md in that repository and strictly follow all prerequisites, local backup steps, Node 8 syntax checks, read-only rootfs protection, hot-reload deployment, optional RAM-disk log setup, and rollback rules. Never restart waze-on-cluster or cluster-render. Report the final verification status when done.
+```
+
+> **Avoid overwrites**: Please **do not update `carplay-dashboard` (navigation cards) from the store** after installing. If it gets overwritten accidentally, simply send the prompt above to your AI agent again to restore `BMW-iD7-CarPlay-Cards-Pro` in under a minute.
 
 ---
 
 ## License & Attribution
 
 - Licensed under **[GNU General Public License v3.0 (GPL-3.0)](./LICENSE)** — completely free and open source.
-- **Author**: **Benn** (`https://github.com/EMUHUME/bmw-id7-carplay-cards-pro`).
+- **Author**: **Benn** (`https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro`).
 - Any redistribution, fork, derivative work, AI packaging, or commercial distribution **must preserve attribution to `Benn`**, keep source copyright headers and `NOTICE` intact, and release modifications under GPL-3.0.
 - Built on the shoulders of `robertnisipeanu/idrive-apps` and `cauliflowermossgrape/idrive7-apps`.

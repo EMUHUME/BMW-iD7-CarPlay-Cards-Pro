@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Project: bmw-id7-carplay-cards-pro
-// Author:  Benn (https://github.com/EMUHUME/bmw-id7-carplay-cards-pro)
+// Project: BMW-iD7-CarPlay-Cards-Pro
+// Author:  Benn (https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro)
 // Notice:  Free & Open Source under GPL-3.0. Attribution to Benn MUST be preserved in any redistribution or commercial use.
 'use strict';
 
@@ -2120,7 +2120,7 @@ function run(continuous = process.argv.includes('--continuous')) {
     process.on('SIGTERM', stop);
     process.on('SIGINT', stop);
     cr.connect();
-    console.log('[bmw-id7-carplay-cards-pro] Author: Benn | GPL-3.0 | https://github.com/EMUHUME/bmw-id7-carplay-cards-pro');
+    console.log('[BMW-iD7-CarPlay-Cards-Pro] Author: Benn | GPL-3.0 | https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro');
     console.log(continuous ? 'dashboard cards running continuously' : 'dashboard card trial ready');
 }
 

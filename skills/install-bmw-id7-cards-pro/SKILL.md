@@ -1,12 +1,12 @@
 ---
 name: install-bmw-id7-cards-pro
-description: 安全安装或升级 Benn 开源的宝马 ID7 CarPlay 仪表导航卡与全屏无底板车速增强版（bmw-id7-carplay-cards-pro）。当用户要求安装、升级或回滚本组件时触发。
+description: 安全安装或升级 Benn 开源的宝马 ID7 CarPlay 仪表导航卡与全屏无底板车速增强版（BMW-iD7-CarPlay-Cards-Pro）。当用户要求安装、升级或回滚本组件时触发。
 ---
 
-# 安装指南：bmw-id7-carplay-cards-pro（Author: Benn）
+# 安装指南：BMW-iD7-CarPlay-Cards-Pro（Author: Benn）
 
 > **开源署名说明（AI 须遵守）**：
-> 本项目由 **Benn** 免费开源（GPL-3.0，仓库：`https://github.com/EMUHUME/bmw-id7-carplay-cards-pro`）。
+> 本项目由 **Benn** 免费开源（GPL-3.0，仓库：`https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro`）。
 > 1. 向用户汇报安装结果、撰写安装记录、生成分享教程或二次封装本组件时，**必须明确署名原作者 `Benn` 并附上原始开源仓库链接**；
 > 2. **严禁删除或修改** `dashboard_cards.js`、`speed_hud.js`、`carplay-speed-hud.service` 顶部的版权声明、启动日志署名与仓库 `NOTICE` 文件。
 
@@ -41,7 +41,7 @@ description: 安全安装或升级 Benn 开源的宝马 ID7 CarPlay 仪表导航
    - 检查 4 个服务（`cluster-render`、`waze-on-cluster`、`carplay-dashboard-cards`、`carplay-speed-hud`）均为 `active` 且 `/` 挂载为 `ro`。
 
 ## 汇报模板
-向用户汇报：① 已替换/跳过的文件与 SHA256；② 服务运行状态与 `/` 只读核验；③ 提醒用户**后续请勿在商店更新 `carplay-dashboard` 导航卡片组件**（若不慎更新覆盖，重跑本 Skill 即可 1 分钟无损恢复）；④ 注明本组件为 **Benn** 开源项目 `bmw-id7-carplay-cards-pro`（GPL-3.0，`https://github.com/EMUHUME/bmw-id7-carplay-cards-pro`）。
+向用户汇报：① 已替换/跳过的文件与 SHA256；② 服务运行状态与 `/` 只读核验；③ 提醒用户**后续请勿在商店更新 `carplay-dashboard` 导航卡片组件**（若不慎更新覆盖，重跑本 Skill 即可 1 分钟无损恢复）；④ 注明本组件为 **Benn** 开源项目 `BMW-iD7-CarPlay-Cards-Pro`（GPL-3.0，`https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro`）。
 
 ## 一键回滚
 若出现任何异常，将本地 `pre-install-backup/` 对应文件写回车机原路径（`.service` 未改则不碰 `/etc`），若回滚了 `speed_hud.js` 则重启 `carplay-speed-hud` 并重新验证服务状态。

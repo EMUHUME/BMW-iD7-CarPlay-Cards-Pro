@@ -1,8 +1,8 @@
-# bmw-id7-carplay-cards-pro
+# BMW-iD7-CarPlay-Cards-Pro
 
 **宝马 ID7 CarPlay 仪表「车道级引导」& 昼夜磨砂导航卡增强版**
 
-[English README](./README.en.md) · [AI 一键安装 Skill](./skills/install-bmw-id7-cards-pro/SKILL.md) · [开源署名声明](./NOTICE)
+[English README](./README.en.md) · [AI 安装提示词](#快速安装复制提示词发给-ai-即可) · [开源署名声明](./NOTICE)
 
 > **免费开源 · GPL-3.0 · Author: Benn**
 > 历经 **21 个版本持续迭代**、**48 组实车真实路况用例**像素级打磨，专为 BMW iDrive 7（MGU）CarPlay 仪表投屏打造。全面适配**高德地图**与**百度地图**，让仪表导航卡片拥有接近原厂与苹果设计的通透质感。
@@ -58,22 +58,23 @@
 
 ---
 
-## 快速安装（AI 一键安全安装）
+## 快速安装（复制提示词发给 AI 即可）
 
-直接把本仓库的 [`skills/install-bmw-id7-cards-pro/SKILL.md`](./skills/install-bmw-id7-cards-pro/SKILL.md) 发给你的车机 AI（WorkBuddy / Codex / Claude 等），AI 会自动完成：
-1. 检查前置底座服务 → 本地备份原文件；
-2. 车机 Node 8 语法复检 → 哈希跳过只读 `/etc`；
-3. 热更新导航卡、更新无底板车速层、可选配置底座日志迁 `/tmp` 护闪存；
-4. 验收服务状态，异常自动一键回滚。
+连好车机后，**直接复制下面这段提示词**发给你的车机 AI（WorkBuddy / Codex / Claude 等），AI 会自动读取仓库内的安装规范，依次完成前置检查、本地备份、Node 8 语法复检、只读分区保护、热更新部署、护闪存配置询问与验收（全程不重启投屏底座，异常自动一键回滚）：
 
-> **给新手车友的提示**：本仓库不含底层投屏底座，若车机尚未安装投屏功能，请先前往上游项目安装 `cluster-render` 与 `waze-on-cluster`，再安装本增强版组件。
-> **避免被覆盖提醒**：安装后**请勿在车机商店更新 `carplay-dashboard`（导航卡片）组件**，否则会覆盖本增强版；若不慎更新，重新把上述 AI Skill 发给车机 AI 跑一遍即可 1 分钟无损恢复（底层的 `cluster-render`、`waze-on-cluster` 单独更新不受影响）。
+```text
+请帮我安装开源项目 https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro 的宝马 ID7 CarPlay 仪表导航卡与全屏车速增强版。
+请先完整阅读该仓库中的 skills/install-bmw-id7-cards-pro/SKILL.md，并严格按其中的前置检查、操作端本地备份、车机 Node 8 语法校验、只读 / 分区保护、热更新部署、护闪存配置询问与一键回滚规则执行；全程严禁重启 waze-on-cluster 和 cluster-render。完成后按规范向我汇报结果。
+```
+
+> **给新手车友的提示**：本仓库不含底层投屏底座，若车机尚未安装投屏功能，请先前往上游项目安装 `cluster-render` 与 `waze-on-cluster`，再发送上面的提示词安装本增强版组件。
+> **避免被覆盖提醒**：安装后**请勿在车机商店更新 `carplay-dashboard`（导航卡片）组件**，否则会覆盖本增强版；若不慎更新，重新把上面的提示词发给车机 AI 跑一遍即可 1 分钟无损恢复（底层的 `cluster-render`、`waze-on-cluster` 单独更新不受影响）。
 
 ---
 
 ## 开源协议与署名
 
 - 本项目完全**免费开源**，遵循 **[GNU General Public License v3.0 (GPL-3.0)](./LICENSE)** 协议发布。
-- **作者署名**：**Benn**（`https://github.com/EMUHUME/bmw-id7-carplay-cards-pro`）。
+- **作者署名**：**Benn**（`https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro`）。
 - 欢迎个人车友免费自用、Star 与提交 PR；**任何二次分发、衍生版本、AI 封装或商业使用，均须严格遵守 GPL-3.0 协议，完整保留原作者 `Benn` 的署名、版权头、启动日志署名与 `NOTICE` 文件，并以相同协议开源修改后的代码。**
 - 致谢上游社区开源基石：`robertnisipeanu/idrive-apps`、`cauliflowermossgrape/idrive7-apps`。
