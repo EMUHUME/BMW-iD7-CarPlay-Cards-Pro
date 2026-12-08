@@ -23,7 +23,7 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 | Area | Upstream / Stock | `BMW-iD7-CarPlay-Cards-Pro` (v21) |
 |---|---|---|
 | **Navigation Apps** | Protocol card blank on Amap/Baidu; stock capture misses Baidu | **Full Amap + Baidu Maps support** (split / fullscreen / 2D / 3D / top toolbar) |
-| **Theme Matrix** | Edge cases in light car theme / bright daytime maps | Full **8-mode matrix** (Dark/Light HMI × Night/Day Map × Split/Fullscreen) |
+| **Seamless Day/Night Adaptation** | Color inversion or muddy cards on theme/map switches | **Auto-adapts across Dark/Light HMI × Day/Night Map × Split/Fullscreen (8 combos)** — seamless switching through tunnels & dusk/dawn |
 | **Glass Aesthetics** | Flat dark or muddy gray backing | **Adaptive Frosted Glass**: BMW deep cool slate (night) & Apple porcelain frosted white (day) with `2.2px` micro-rim |
 | **Green Exit Badges** | Black-boxed or left-clipped | **Emerald green rounded pills** with centered 3×3 supersampled crisp white text |
 | **Multi-Lane Subcards** | Inconsistent scale, lyric false positives | Unified `50px` visual height, Catmull-Rom AA, gray fork branches preserved, **zero lyric false triggers** |
