@@ -56,6 +56,9 @@
 ### 4. 高德 & 百度全兼容（全屏模式）
 ![高德与百度全兼容](./docs/images/04-amap-baidu-compat.png)
 
+### 5. 上车实拍效果（中央模式 vs 全屏模式）
+![上车实拍效果](./docs/images/05-real-car-photos.png)
+
 ---
 
 ## 快速安装

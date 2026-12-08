@@ -54,6 +54,9 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 ### 4. Seamless Amap & Baidu Maps Support (Fullscreen Mode)
 ![Amap and Baidu Maps](./docs/images/04-amap-baidu-compat.png)
 
+### 5. Real-Car Cluster Photos (Central vs. Fullscreen Mode)
+![Real-Car Cluster Photos](./docs/images/05-real-car-photos.png)
+
 ---
 
 ## Quick Install
