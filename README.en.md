@@ -42,7 +42,7 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 > - **All navigation main cards, multi-lane subcards, junction views, ETA pills, and the borderless fullscreen speed digits are genuine pixel-accurate renders from this component**;
 > - **Note**: This release is verified on the digital instrument cluster (Central & Fullscreen modes). **The author has not tested BMW Head-Up Display (HUD) output**—feedback from HUD-equipped vehicles is welcome.
 
-### 1. Lane-Level Guidance & 3D Junction Diagrams (Central Map Mode)
+### 1. Lane-Level Guidance & 3D Junction Diagrams (Central vs. Fullscreen Mode)
 ![Multi-Lane Subcards](./docs/images/03-multilane-subcard.png)
 
 ### 2. Adaptive Day & Night Frosted Glass (Central Map Mode)
