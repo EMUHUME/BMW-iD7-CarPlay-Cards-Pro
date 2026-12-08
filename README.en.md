@@ -51,7 +51,7 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 ### 3. Emerald Green Highway Exit Badges & Fork Arrows (Central Map Mode)
 ![Green Exit Badges](./docs/images/02-green-exit-badge.png)
 
-### 4. Seamless Amap & Baidu Maps Support (Central vs. Fullscreen Mode)
+### 4. Seamless Amap & Baidu Maps Support (Fullscreen Mode)
 ![Amap and Baidu Maps](./docs/images/04-amap-baidu-compat.png)
 
 ---
