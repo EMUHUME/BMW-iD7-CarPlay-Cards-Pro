@@ -75,7 +75,7 @@ Connect to your head unit, **copy the prompt below**, and send it directly to yo
 
 ## Before You Install
 
-- **First-time users**: This repository does not bundle base projection binaries. If CarPlay cluster projection is not yet installed, install upstream `cluster-render` and `waze-on-cluster` first, then send the prompt above.
+- **First-time users**: This repository does not bundle base projection binaries. If CarPlay cluster projection is not yet installed, install upstream `cluster-render` and `waze-on-cluster` first. **You do NOT need to pre-install stock `carplay-dashboard` or `carplay-speed-hud`**—this repository bundles both systemd service files and supports both fresh installs (base-only head units) and zero-downtime upgrades.
 - **Avoid store overwrites**: Please **do not update `carplay-dashboard` (navigation cards) from the store** after installing. If it gets overwritten accidentally, simply re-send the prompt above to restore `BMW-iD7-CarPlay-Cards-Pro` in under a minute.
 
 ---
