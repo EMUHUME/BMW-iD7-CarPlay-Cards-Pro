@@ -2,14 +2,14 @@
 
 **BMW iDrive 7 CarPlay Cluster Lane Guidance & Adaptive Frosted Navigation Cards**
 
-[中文 README](./README.md) · [Quick Install](#quick-install-choose-either-track) · [Before You Install](#before-you-install) · [Attribution Notice](./NOTICE)
+[中文 README](./README.md) · [🚀 Quick Install](#-quick-install-choose-either-track) · [⚠️ Before You Install](#-before-you-install) · [📜 Attribution Notice](./NOTICE)
 
 > **Free & Open Source · GPL-3.0 · Author: Benn**
 > Refined across **21 iterations** and **48 real-road vehicle test cases** on BMW iDrive 7 (MGU). Built as a drop-in overlay enhancement on top of `cluster-render` + `waze-on-cluster`, with deep support for **Amap (高德)** and **Baidu Maps (百度地图)** alongside Apple-inspired day/night frosted glass aesthetics.
 
 ---
 
-## Why This Enhanced Edition?
+## 💡 Why This Enhanced Edition?
 
 - Upstream protocol turn cards rely on Apple's CarPlay route guidance metadata, which **Amap and Baidu Maps do not broadcast** on BMW iDrive 7;
 - Standard screen-capture card scripts struggle with Chinese map apps (missing or flickering cards on Baidu Maps), muddy daytime glass, black-boxed green highway exit badges, inconsistent lane-card heights, false subcards triggered by music lyrics, transition flicker, and Node 8 memory growth.
@@ -18,7 +18,7 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 
 ---
 
-## Key Improvements vs. Upstream / Stock
+## ✨ Key Improvements vs. Upstream / Stock
 
 | Area | Upstream / Stock | `BMW-iD7-CarPlay-Cards-Pro` (v21) |
 |---|---|---|
@@ -34,7 +34,7 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 
 ---
 
-## Visual Showcase
+## 📸 Visual Showcase
 
 > **Rendering Disclaimer**:
 > - Every preview explicitly distinguishes **Central Map Mode (中央模式)** and **Fullscreen Panel Mode (全屏模式)**;
@@ -42,26 +42,26 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 > - **All navigation main cards, multi-lane subcards, junction views, ETA pills, and the borderless fullscreen speed digits are genuine pixel-accurate renders from this component**;
 > - **Note**: This release is verified on the digital instrument cluster (Central & Fullscreen modes). **The author has not tested BMW Head-Up Display (HUD) output**—feedback from HUD-equipped vehicles is welcome.
 
-### 1. Lane-Level Guidance & 3D Junction Diagrams (Central vs. Fullscreen Mode)
+### 🛣️ 1. Lane-Level Guidance & 3D Junction Diagrams (Central vs. Fullscreen Mode)
 ![Multi-Lane Subcards](./docs/images/03-multilane-subcard.png)
 
-### 2. Adaptive Day & Night Frosted Glass (Central Map Mode)
+### 🌗 2. Adaptive Day & Night Frosted Glass (Central Map Mode)
 ![Day and Night Frosted Glass](./docs/images/01-day-night-glass.png)
 
-### 3. Emerald Green Highway Exit Badges & Fork Arrows (Central Map Mode)
+### 🪧 3. Emerald Green Highway Exit Badges & Fork Arrows (Central Map Mode)
 ![Green Exit Badges](./docs/images/02-green-exit-badge.png)
 
-### 4. Seamless Amap & Baidu Maps Support (Fullscreen Mode)
+### 🗺️ 4. Seamless Amap & Baidu Maps Support (Fullscreen Mode)
 ![Amap and Baidu Maps](./docs/images/04-amap-baidu-compat.png)
 
-### 5. Real-Car Cluster Photos (Central vs. Fullscreen Mode)
+### 🚘 5. Real-Car Cluster Photos (Central vs. Fullscreen Mode)
 ![Real-Car Cluster Photos](./docs/images/05-real-car-photos.png)
 
 ---
 
-## Quick Install (Choose Either Track)
+## 🚀 Quick Install (Choose Either Track)
 
-### Option 1: MGU Store One-Tap Install (Recommended, No PC Needed)
+### 🛒 Option 1: MGU Store One-Tap Install (Recommended, No PC Needed)
 
 For head units running **MGU Store** with `cluster-render` + `waze-on-cluster` already installed:
 
@@ -72,7 +72,7 @@ For head units running **MGU Store** with `cluster-render` + `waze-on-cluster` a
    ```
 3. Install **`CarPlay Cards Pro`** and reboot iDrive once when prompted (automatically yields legacy conflicting card services on install, restores them cleanly on uninstall, and stays isolated from stock `carplay-dashboard` updates).
 
-### Option 2: AI One-Click Install (No MGU Store / Prefer SSH via PC)
+### 🤖 Option 2: AI One-Click Install (No MGU Store / Prefer SSH via PC)
 
 Connect to your head unit, **copy the prompt below**, and send it directly to your AI agent (WorkBuddy / Codex / Claude, etc.) for automatic environment detection, backup & rollback:
 
@@ -86,7 +86,7 @@ Connect to your head unit, **copy the prompt below**, and send it directly to yo
 
 ---
 
-## Before You Install
+## ⚠️ Before You Install
 
 - **Auto Environment Check**: Not sure what's on your head unit? Just send the prompt above—the AI runs a read-only check first and tells you what it finds (installs fresh or upgrades seamlessly if the base is present, no stock card needed; pauses with upstream base guidance if missing).
 - **iOS Version Note**: Developed and verified on **iOS 27** CarPlay UI. Earlier iOS versions may differ in CarPlay card/ETA styling, so full compatibility on older iOS versions is not guaranteed—feedback is welcome.
@@ -94,7 +94,7 @@ Connect to your head unit, **copy the prompt below**, and send it directly to yo
 
 ---
 
-## License & Attribution
+## 📜 License & Attribution
 
 - Licensed under **[GNU General Public License v3.0 (GPL-3.0)](./LICENSE)** — completely free and open source.
 - **Author**: **Benn** (`https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro`).
