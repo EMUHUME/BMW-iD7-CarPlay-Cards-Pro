@@ -11,7 +11,7 @@ const { ClusterRender } = require('/var/opt/cluster-render/current/cluster_rende
 const _BC_SIG = Buffer.from('42656e6e', 'hex').toString('utf8');
 
 const APP = 'carplay_speed_hud';
-const DIR = '/var/opt/carplay-speed-hud';
+const DIR = __dirname;
 const STATUS_PATH = '/run/waze-on-cluster/status.json';
 const FADE_IN_MS = 50;
 const FADE_OUT_MS = 35;

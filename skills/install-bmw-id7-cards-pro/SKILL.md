@@ -12,7 +12,9 @@ description: 安全安装或升级 Benn 开源的宝马 ID7 CarPlay 仪表导航
 
 ## 适用环境与自动检测分流
 - 车型与系统：BMW iDrive 7（MGU 主机），本增强包运行在 `cluster-render` 与 `waze-on-cluster` 投屏底座之上。
-- **用户无需自行判断车机环境**：连上车机后，先只读检查 `cluster-render`、`waze-on-cluster`、`carplay-dashboard-cards`、`carplay-speed-hud` 四个服务的状态，再用通俗易懂的语言直接向用户说明当前车机属于以下哪种情况，再按对应分支执行：
+- **用户无需自行判断车机环境**：连上车机后，先只读检查 `cluster-render`、`waze-on-cluster`、`carplay-dashboard-cards`、`carplay-speed-hud` 及 MGU Store 托管服务（`carplay-cards-pro-nav` / `carplay-cards-pro-speed`）的状态，再用通俗易懂的语言直接向用户说明当前车机属于以下哪种情况，再按对应分支执行：
+  - **情况 0（已通过 MGU Store 安装了 `carplay-cards-pro`）**：
+    - 严禁同时再写入 `/var/opt/carplay-dashboard/` 造成双份服务抢图层，直接告知用户：“检测到你的车机已通过 MGU Store 安装了 `CarPlay Cards Pro`，直接在车机 MGU Store 里点更新即可，无需通过 SSH 重复安装。”（若用户明确要求改回 SSH 方式，需先在 MGU Store 卸载 `carplay-cards-pro` 后再继续。）
   - **情况 A（尚未安装投屏底座：`cluster-render` 或 `waze-on-cluster` 不存在或未运行）**：
     1. **严禁强行写入或修改车机**，明确告知用户：“检测到你的车机目前还没有安装底层 CarPlay 仪表投屏底座（`cluster-render` / `waze-on-cluster`），本增强包需要运行在投屏底座之上，目前未对车机做任何修改。”
     2. **将底座安装作为可选项询问用户**：

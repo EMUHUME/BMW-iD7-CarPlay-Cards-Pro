@@ -2,3 +2,4 @@
 *.log
 pre-install-backup/
 tmp/
+dist/

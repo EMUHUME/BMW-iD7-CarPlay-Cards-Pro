@@ -2,7 +2,7 @@
 
 **宝马 ID7 CarPlay 仪表「车道级引导」& 昼夜磨砂导航卡增强版**
 
-[English README](./README.en.md) · [快速安装](#快速安装) · [安装前必看](#安装前必看) · [开源署名声明](./NOTICE)
+[English README](./README.en.md) · [快速安装](#快速安装双轨方案任选其一) · [安装前必看](#安装前必看) · [开源署名声明](./NOTICE)
 
 > **免费开源 · GPL-3.0 · Author: Benn**
 > 历经 **21 个版本持续迭代**、**48 组实车真实路况用例**像素级打磨，专为 BMW iDrive 7（MGU）CarPlay 仪表投屏打造。全面适配**高德地图**与**百度地图**，让仪表导航卡片拥有接近原厂与苹果设计的通透质感。
@@ -61,9 +61,22 @@
 
 ---
 
-## 快速安装
+## 快速安装（双轨方案，任选其一）
 
-连好车机后，**点击下方右上角复制提示词**，直接发给你的车机 AI（WorkBuddy / Codex / Claude 等）即可自动安全安装（自动备份，异常一键回滚）：
+### 方式一：MGU Store 车机商店一键安装（推荐，免电脑）
+
+适合车机已装有 **MGU Store** 与投屏底座（`cluster-render` + `waze-on-cluster`）的车友，后续更新和卸载都在车内一键完成：
+
+1. 车机联网（Wi-Fi / 手机热点），打开 **MGU Store → Sources（软件源）**；
+2. 添加 GitHub 源（频道选 **Releases**）：
+   ```text
+   EMUHUME/BMW-iD7-CarPlay-Cards-Pro
+   ```
+3. 找到并安装 **`CarPlay Cards Pro`**（首次安装后按商店提示重启一次车机生效；安装时会自动暂停旧版冲突服务，商店卸载时自动还原，且不会被原版 `carplay-dashboard` 覆盖）。
+
+### 方式二：AI 一键安装（未装 MGU Store / 习惯电脑连车机）
+
+连好车机后，**点击下方右上角复制提示词**，直接发给你的车机 AI（WorkBuddy / Codex / Claude 等）即可自动检测环境并安全安装（自动备份，异常一键回滚）：
 
 > [!TIP]
 > **AI 一键安装提示词（直接复制发送）**

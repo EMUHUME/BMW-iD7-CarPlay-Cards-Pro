@@ -2,7 +2,7 @@
 
 **BMW iDrive 7 CarPlay Cluster Lane Guidance & Adaptive Frosted Navigation Cards**
 
-[中文 README](./README.md) · [Quick Install](#quick-install) · [Before You Install](#before-you-install) · [Attribution Notice](./NOTICE)
+[中文 README](./README.md) · [Quick Install](#quick-install-choose-either-track) · [Before You Install](#before-you-install) · [Attribution Notice](./NOTICE)
 
 > **Free & Open Source · GPL-3.0 · Author: Benn**
 > Refined across **21 iterations** and **48 real-road vehicle test cases** on BMW iDrive 7 (MGU). Built as a drop-in overlay enhancement on top of `cluster-render` + `waze-on-cluster`, with deep support for **Amap (高德)** and **Baidu Maps (百度地图)** alongside Apple-inspired day/night frosted glass aesthetics.
@@ -59,9 +59,22 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 
 ---
 
-## Quick Install
+## Quick Install (Choose Either Track)
 
-Connect to your head unit, **copy the prompt below**, and send it directly to your AI agent (WorkBuddy / Codex / Claude, etc.) for automatic safe installation with backup & rollback:
+### Option 1: MGU Store One-Tap Install (Recommended, No PC Needed)
+
+For head units running **MGU Store** with `cluster-render` + `waze-on-cluster` already installed:
+
+1. Connect the head unit to Wi-Fi / hotspot and open **MGU Store → Sources**;
+2. Add a GitHub **Releases** source:
+   ```text
+   EMUHUME/BMW-iD7-CarPlay-Cards-Pro
+   ```
+3. Install **`CarPlay Cards Pro`** and reboot iDrive once when prompted (automatically yields legacy conflicting card services on install, restores them cleanly on uninstall, and stays isolated from stock `carplay-dashboard` updates).
+
+### Option 2: AI One-Click Install (No MGU Store / Prefer SSH via PC)
+
+Connect to your head unit, **copy the prompt below**, and send it directly to your AI agent (WorkBuddy / Codex / Claude, etc.) for automatic environment detection, backup & rollback:
 
 > [!TIP]
 > **AI One-Click Install Prompt (Copy & Send)**

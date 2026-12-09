@@ -1,0 +1,80 @@
+{
+  "id": "carplay-cards-pro",
+  "kind": "tool",
+  "version": "1.1.0",
+  "title": "CarPlay Cards Pro",
+  "description": "BMW iDrive 7 CarPlay cluster lane guidance, adaptive frosted navigation cards & fullscreen sport speed overlay (Amap + Baidu Maps, Author: Benn)",
+  "files": [
+    {
+      "path": "dashboard_cards.js",
+      "from": "files/dashboard_cards.js",
+      "mode": "0644",
+      "sha256": "fae046868c1aef17f6ccebaa55ffd854023371e418873a2a5804ca1546bd8381"
+    },
+    {
+      "path": "speed_hud.js",
+      "from": "files/speed_hud.js",
+      "mode": "0644",
+      "sha256": "758654a687825b40e37866bb0a7f36cff66fe9872c28d4fe71f7acd451ccf2f5"
+    },
+    {
+      "path": "de_bmw_infotainment_vehicle_Vehicle2.json",
+      "from": "files/de_bmw_infotainment_vehicle_Vehicle2.json",
+      "mode": "0644",
+      "sha256": "5615029153bba184899740fe9937fa3f19a3a3339aae6fd7e8c5d769eed3204d"
+    },
+    {
+      "path": "cards_pro_hook.js",
+      "from": "files/cards_pro_hook.js",
+      "mode": "0755",
+      "sha256": "db8cde7c0edf8bfbc977a012dadd71c44642d0b24fd862065308122a820722c9"
+    }
+  ],
+  "units": [
+    {
+      "name": "carplay-cards-pro-nav.service",
+      "from": "units/carplay-cards-pro-nav.service"
+    },
+    {
+      "name": "carplay-cards-pro-speed.service",
+      "from": "units/carplay-cards-pro-speed.service"
+    }
+  ],
+  "enable": [
+    {
+      "unit": "carplay-cards-pro-nav.service",
+      "target": "waze-on-cluster.service"
+    },
+    {
+      "unit": "carplay-cards-pro-speed.service",
+      "target": "multi-user.target"
+    }
+  ],
+  "recmgr": [
+    "carplay-cards-pro-nav",
+    "carplay-cards-pro-speed"
+  ],
+  "restart": [
+    "carplay-cards-pro-nav.service",
+    "carplay-cards-pro-speed.service"
+  ],
+  "mguHmi": [
+    "ID7"
+  ],
+  "activate": [
+    "node",
+    "cards_pro_hook.js",
+    "activate"
+  ],
+  "deactivate": [
+    "node",
+    "cards_pro_hook.js",
+    "deactivate"
+  ],
+  "uninstallable": true,
+  "requires": {
+    "mgu-deploy": "0.7.0",
+    "cluster-render": "0.1.0",
+    "waze-on-cluster": "0.1.0"
+  }
+}
