@@ -10,10 +10,19 @@ description: 安全安装或升级 Benn 开源的宝马 ID7 CarPlay 仪表导航
 > 1. 向用户汇报安装结果、撰写安装记录、生成分享教程或二次封装本组件时，**必须明确署名原作者 `Benn` 并附上原始开源仓库链接**；
 > 2. **严禁删除或修改** `dashboard_cards.js`、`speed_hud.js`、`carplay-dashboard-cards.service`、`carplay-speed-hud.service` 顶部的版权声明、启动日志署名与仓库 `NOTICE` 文件。
 
-## 适用环境与前置检查
-- 车型与系统：BMW iDrive 7（MGU 主机），已部署并运行 `cluster-render` 与 `waze-on-cluster` 投屏底座。
-- **无需预先安装原版 `carplay-dashboard` 或 `carplay-speed-hud`**：本仓库 `components/` 已自带完整的导航卡与全屏车速脚本及对应的 systemd `.service` 启动文件，同时支持「只装了投屏底座的首次全新安装」与「已装原版卡片的无缝升级」。
-- 若车机尚未安装 `cluster-render` 与 `waze-on-cluster` 底座，先提示用户从上游仓库完成底座安装后再继续，**严禁强行覆盖未知底座**。
+## 适用环境与自动检测分流
+- 车型与系统：BMW iDrive 7（MGU 主机），本增强包运行在 `cluster-render` 与 `waze-on-cluster` 投屏底座之上。
+- **用户无需自行判断车机环境**：连上车机后，先只读检查 `cluster-render`、`waze-on-cluster`、`carplay-dashboard-cards`、`carplay-speed-hud` 四个服务的状态，再用通俗易懂的语言直接向用户说明当前车机属于以下哪种情况，再按对应分支执行：
+  - **情况 A（尚未安装投屏底座：`cluster-render` 或 `waze-on-cluster` 不存在或未运行）**：
+    1. **严禁强行写入或修改车机**，明确告知用户：“检测到你的车机目前还没有安装底层 CarPlay 仪表投屏底座（`cluster-render` / `waze-on-cluster`），本增强包需要运行在投屏底座之上，目前未对车机做任何修改。”
+    2. **将底座安装作为可选项询问用户**：
+       - **选项 1（可选引导）**：从上游官方渠道（如 `https://github.com/robertnisipeanu/idrive-apps` 或车机商店）先安装投屏底座，待底座正常运行后再继续执行本 Skill 安装增强版；
+       - **选项 2**：暂不改动车机，等用户自行装好投屏底座后再重新发送本提示词。
+    3. 必须等待用户明确选择后再行动；本仓库不内置也不分发底座二进制包。
+  - **情况 B（已有投屏底座，但未装过原版 `carplay-dashboard` 卡片）**：
+    - 告知用户“已检测到投屏底座，将为你首次全新安装导航卡与全屏车速增强版”，直接按下方步骤完成全新安装（本仓库 `components/` 已自带完整脚本与两个 systemd `.service` 启动文件，**无需先去商店装原版卡片**）。
+  - **情况 C（已有投屏底座，且已装过原版卡片）**：
+    - 告知用户“已检测到投屏底座与原版导航卡片，将为你无感热更新升级到增强版”，保留原卡片服务配置、直接热更新替换。
 
 ## 安全红线（必须全部遵守）
 1. **严禁重启 `waze-on-cluster` 和 `cluster-render`**；已有 `carplay-dashboard-cards` 服务时替换 `dashboard_cards.js` 自动热更新，无需重启；仅在首次安装或 `.service`/`speed_hud.js` 有变动时启动/重启对应卡片或车速服务。
@@ -24,7 +33,7 @@ description: 安全安装或升级 Benn 开源的宝马 ID7 CarPlay 仪表导航
 4. **语法守卫**：替换前必须在车机执行 `/usr/bin/node -c` 校验两个 JS 文件通过。
 
 ## 标准部署步骤（任一步失败立即中止并回滚）
-1. **核对前置服务**：确认 `cluster-render` 与 `waze-on-cluster` 状态为 `active`（不要求 `carplay-dashboard-cards` 预先存在）。
+1. **自动检测并告知用户**：按上方「适用环境与自动检测分流」只读检查 4 个服务并向用户说明当前车机状态；若属于情况 A（缺底座）则停下提供可选底座安装引导；确认属于情况 B 或 C（`cluster-render` 与 `waze-on-cluster` 均为 `active`）后再继续。
 2. **操作端本地备份**：在本地创建 `pre-install-backup/`，拉回车机现行的（存在则拉回，不存在记录为首次安装）：
    - `/var/opt/carplay-dashboard/dashboard_cards.js`
    - `/etc/systemd/system/carplay-dashboard-cards.service`
