@@ -75,10 +75,9 @@ Connect to your head unit, **copy the prompt below**, and send it directly to yo
 
 ## Before You Install
 
-- **Not sure what's installed on your head unit? Just send the prompt above**: The AI agent runs a read-only check first and tells you clearly what your head unit has:
-  - **Base projection already installed (`cluster-render` + `waze-on-cluster`)**: Installs fresh or upgrades seamlessly in one go—**no need to pre-install stock `carplay-dashboard` or `carplay-speed-hud`**;
-  - **No base projection installed yet**: This repository does not bundle base binaries. The AI will pause without modifying your head unit, explain clearly what is missing, and optionally guide you to install the upstream base (`robertnisipeanu/idrive-apps` or your head-unit store) before continuing.
-- **Avoid store overwrites**: Please **do not update `carplay-dashboard` (navigation cards) from the store** after installing. If it gets overwritten accidentally, simply re-send the prompt above to restore `BMW-iD7-CarPlay-Cards-Pro` in under a minute.
+- **Auto Environment Check**: Not sure what's on your head unit? Just send the prompt above—the AI runs a read-only check first and tells you what it finds (installs fresh or upgrades seamlessly if the base is present, no stock card needed; pauses with upstream base guidance if missing).
+- **iOS Version Note**: Developed and verified on **iOS 27** CarPlay UI. Earlier iOS versions may differ in CarPlay card/ETA styling, so full compatibility on older iOS versions is not guaranteed—feedback is welcome.
+- **Avoid Store Overwrites**: Do not update `carplay-dashboard` from the head-unit store after installing. If overwritten accidentally, re-send the prompt above to restore in under a minute (updating base services separately is unaffected).
 
 ---
 
