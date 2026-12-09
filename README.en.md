@@ -5,7 +5,7 @@
 [中文 README](./README.md) · [🚀 Quick Install](#-quick-install-choose-either-track) · [⚠️ Before You Install](#-before-you-install) · [📜 Attribution Notice](./NOTICE)
 
 > **Free & Open Source · GPL-3.0 · Author: Benn**
-> Refined across **21 iterations** and **48 real-road vehicle test cases** on BMW iDrive 7 (MGU). Built as a drop-in overlay enhancement on top of `cluster-render` + `waze-on-cluster`, with deep support for **Amap (高德)** and **Baidu Maps (百度地图)** alongside Apple-inspired day/night frosted glass aesthetics.
+> Refined across **22 iterations** and **48 real-road vehicle test cases** on BMW iDrive 7 (MGU). Built as a drop-in overlay enhancement on top of `cluster-render` + `waze-on-cluster`, with deep support for **Amap (高德)** and **Baidu Maps (百度地图)** alongside Apple-inspired day/night frosted glass aesthetics.
 
 ---
 
@@ -20,7 +20,7 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 
 ## ✨ Key Improvements vs. Upstream / Stock
 
-| Area | Upstream / Stock | `BMW-iD7-CarPlay-Cards-Pro` (v21) |
+| Area | Upstream / Stock | `BMW-iD7-CarPlay-Cards-Pro` (v22) |
 |---|---|---|
 | **Navigation Apps** | Protocol card blank on Amap/Baidu; stock capture misses Baidu | **Full Amap + Baidu Maps support** (split / fullscreen / 2D / 3D / top toolbar) |
 | **Seamless Day/Night Adaptation** | Color inversion or muddy cards on theme/map switches | **Auto-adapts across Dark/Light HMI × Day/Night Map × Split/Fullscreen (8 combos)** — seamless switching through tunnels & dusk/dawn |
@@ -28,7 +28,7 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 | **Green Exit Badges** | Black-boxed or left-clipped | **Emerald green rounded pills** with centered 3×3 supersampled crisp white text |
 | **Multi-Lane Subcards** | Inconsistent scale, lyric false positives | Unified `50px` visual height, Catmull-Rom AA, gray fork branches preserved, **zero lyric false triggers** |
 | **ETA Bar** | Soft/faint gray text & uneven margins | Unified glyph height (`≤ 1px` variance), per-segment contrast boost, balanced margins |
-| **Fullscreen Speed Overlay** | Stacked layout with mask/border, always polling | **Horizontal BMW sport bold-italic `68 km/h`** (subtle shadow, borderless, embedded glyph pack with zero external file deps), zero bus polling when hidden/sleeping |
+| **Fullscreen Speed Overlay** | Stacked layout with mask/border, always polling | **Horizontal BMW M heavy sport bold-italic `58 km/h`** (crisp dark rim + subtle shadow, borderless, embedded glyph pack with zero external file deps), zero bus polling when hidden/sleeping |
 | **Transition Stability** | Flicker during maneuver animations | 2-frame structural debounce + visual-jump guard (`0ms` delay on distance countdowns) |
 | **Performance & Flash** | ~`16.2ms/frame`, Node 8 GC creep | **`9.25ms/frame` (43% faster)**, zero-alloc double buffering, `200MB` watchdog, optional `/tmp` RAM-disk log guide for eMMC protection |
 

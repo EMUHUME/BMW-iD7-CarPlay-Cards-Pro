@@ -1,7 +1,7 @@
 {
   "id": "carplay-cards-pro",
   "kind": "tool",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "title": "CarPlay Cards Pro",
   "description": "BMW iDrive 7 CarPlay cluster lane guidance, adaptive frosted navigation cards & fullscreen sport speed overlay (Amap + Baidu Maps, Author: Benn)",
   "files": [
@@ -15,7 +15,7 @@
       "path": "speed_hud.js",
       "from": "files/speed_hud.js",
       "mode": "0644",
-      "sha256": "758654a687825b40e37866bb0a7f36cff66fe9872c28d4fe71f7acd451ccf2f5"
+      "sha256": "a15f8a9d0e67b117518c2e625a7595ffce7749af7b2180b3f080a2026e2b11b8"
     },
     {
       "path": "de_bmw_infotainment_vehicle_Vehicle2.json",

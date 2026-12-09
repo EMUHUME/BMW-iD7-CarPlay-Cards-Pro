@@ -46,7 +46,7 @@ description: 安全安装或升级 Benn 开源的宝马 ID7 CarPlay 仪表导航
    - 执行 `/usr/bin/node -c /tmp/cards-pro-stage/dashboard_cards.js && /usr/bin/node -c /tmp/cards-pro-stage/speed_hud.js`。
 4. **按需安装/热更新**：
    - **导航卡脚本**：创建 `/var/opt/carplay-dashboard/`（若不存在，`chmod 755`），写入 `dashboard_cards.js`（`chmod 644`）；
-   - **车速层脚本**：创建 `/var/opt/carplay-speed-hud/`（若不存在，`chmod 755`），写入 `speed_hud.js` 与 `de_bmw_infotainment_vehicle_Vehicle2.json`（`chmod 644`；v21 已内嵌字形包，无需额外字库文件）；
+   - **车速层脚本**：创建 `/var/opt/carplay-speed-hud/`（若不存在，`chmod 755`），写入 `speed_hud.js` 与 `de_bmw_infotainment_vehicle_Vehicle2.json`（`chmod 644`；已内嵌字形包，无需额外字库文件）；
    - **服务文件（仅缺失或哈希变化时触碰 `/etc`）**：
      - `carplay-dashboard-cards.service`：车机已存在则跳过（保留原服务配置，走热更新）；车机不存在（首次安装）则需写入并 `systemctl enable carplay-dashboard-cards`；
      - `carplay-speed-hud.service`：比对 SHA256，一致则跳过；不存在或不同则需写入并 `systemctl enable carplay-speed-hud`；
