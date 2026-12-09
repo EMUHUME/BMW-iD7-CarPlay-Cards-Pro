@@ -14,7 +14,7 @@
 - Upstream protocol turn cards rely on Apple's CarPlay route guidance metadata, which **Amap and Baidu Maps do not broadcast** on BMW iDrive 7;
 - Standard screen-capture card scripts struggle with Chinese map apps (missing or flickering cards on Baidu Maps), muddy daytime glass, black-boxed green highway exit badges, inconsistent lane-card heights, false subcards triggered by music lyrics, transition flicker, and Node 8 memory growth.
 
-This repository intentionally **does not bundle base projection binaries** (`cluster-render` / `waze-on-cluster`). Whether you run the upstream base or a custom lossless base, you can install these enhanced overlay components cleanly in under a minute.
+This repository intentionally **does not bundle base projection binaries** (`cluster-render` / `waze-on-cluster`). Whether you run the upstream base or a community-customized base, you can install or upgrade these enhanced overlay components cleanly in under a minute.
 
 ---
 
