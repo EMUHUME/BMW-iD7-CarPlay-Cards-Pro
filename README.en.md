@@ -70,7 +70,9 @@ For head units running **MGU Store** with `cluster-render` + `waze-on-cluster` a
    ```text
    EMUHUME/BMW-iD7-CarPlay-Cards-Pro
    ```
-3. Install **`CarPlay Cards Pro`** and reboot iDrive once when prompted (automatically yields legacy conflicting card services on install, restores them cleanly on uninstall, and stays isolated from stock `carplay-dashboard` updates).
+3. Tap **Check now** to refresh, then open the **All** or **Tools / Head-unit tools** tab (⚠️ **not under Apps**), find **`CarPlayCardsPro`** (same name across all languages, author `EMUHUME`), and install it;
+4. Reboot iDrive once when prompted (automatically yields legacy conflicting card services on install, restores them cleanly on uninstall, and stays isolated from stock `carplay-dashboard` updates);
+5. **Not seeing it?** Check that you are under **All / Tools**, tapped **Check now**, and open **Settings → Sources** to verify this source has no network timeout errors reaching GitHub.
 
 ### 🤖 Option 2: AI One-Click Install (No MGU Store / Prefer SSH via PC)
 

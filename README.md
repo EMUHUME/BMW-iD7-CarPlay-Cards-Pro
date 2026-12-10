@@ -72,7 +72,9 @@
    ```text
    EMUHUME/BMW-iD7-CarPlay-Cards-Pro
    ```
-3. 找到并安装 **`CarPlay Cards Pro`**（首次安装后按商店提示重启一次车机生效；安装时会自动暂停旧版冲突服务，商店卸载时自动还原，且不会被原版 `carplay-dashboard` 覆盖）。
+3. 添加完源后点一次 **Check now（检查更新）**，在商店的 **「All（全部）」或「Tools / Head-unit tools（车机工具）」** 分类下（⚠️ **不在「Apps（应用）」分类里**），找到作者为 `EMUHUME`、名称统一为 **`CarPlayCardsPro`**（中英文车机同名）的组件安装；
+4. 首次安装后按商店提示重启一次车机生效（安装时会自动暂停旧版冲突服务，卸载时自动还原，且不会被原版 `carplay-dashboard` 覆盖）；
+5. **找不到组件排查**：若添加源后列表为空，请确认：① 已切换到 **全部 / 工具（Tools）** 分类；② 已点击 **Check now** 刷新；③ 到 **Settings → Sources** 点开本源，查看下方是否有网络超时报错（需确保车机当前网络可正常访问 GitHub）。
 
 ### 🤖 方式二：AI 一键安装（未装 MGU Store / 习惯电脑连车机）
 

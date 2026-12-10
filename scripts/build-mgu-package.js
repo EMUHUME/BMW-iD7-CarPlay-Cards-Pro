@@ -119,7 +119,7 @@ const manifest = {
     id: TOOL_ID,
     kind: 'tool',
     version: VERSION,
-    title: 'CarPlay Cards Pro',
+    title: 'CarPlayCardsPro',
     description: 'BMW iDrive 7 CarPlay cluster lane guidance, adaptive frosted navigation cards & fullscreen sport speed overlay (Amap + Baidu Maps, Author: Benn)',
     files: filesMeta,
     units: unitsMeta,
@@ -163,7 +163,7 @@ const catalog = {
         {
             id: TOOL_ID,
             kind: 'tool',
-            title: 'CarPlay Cards Pro',
+            title: 'CarPlayCardsPro',
             description: manifest.description,
             version: VERSION,
             artifact: {
@@ -181,15 +181,15 @@ const catalog = {
             uninstallable: true,
             texts: {
                 'zh-CN': {
-                    title: 'CarPlay 导航卡片增强版',
+                    title: 'CarPlayCardsPro',
                     description: '宝马 ID7 仪表车道级引导、昼夜自适应磨砂导航卡与全屏运动车速（高德 + 百度全兼容，Author: Benn）'
                 },
                 'zh-TW': {
-                    title: 'CarPlay 導航卡片增強版',
+                    title: 'CarPlayCardsPro',
                     description: 'BMW ID7 儀表車道級引導、晝夜自適應磨砂導航卡與全螢幕運動車速（高德 + 百度全相容，Author: Benn）'
                 },
                 en: {
-                    title: 'CarPlay Cards Pro',
+                    title: 'CarPlayCardsPro',
                     description: manifest.description
                 }
             }
