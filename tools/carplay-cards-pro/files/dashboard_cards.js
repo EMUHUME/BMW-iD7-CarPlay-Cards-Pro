@@ -15,7 +15,7 @@ const STATUS = '/run/waze-on-cluster/status.json';
 const CAPTURE_INTERVAL = 200;   // 实测周期~306ms（渲染是瓶颈），比原 750ms 快 3 倍
 const CAPTURE_RETRY_DELAY = 175;
 const MAX_CAPTURE_RETRY_DELAY = 3000;
-const MAX_AGE = 10000;   // status.json 每 2 秒才更新一次；1.9 秒会让图层每 2 秒被销毁重建
+const MAX_AGE = 10000;   // 魔改底座状态心跳与有效截图的最大年龄；原版状态文件不按 mtime 超时
 const RENDER_RETRY_INTERVAL = 5000;
 const DEFAULT_TRIAL_MS = 8 * 60 * 1000;
 
@@ -1760,12 +1760,26 @@ function renderEta(frame, card, daylight, target, out) {
     return pixels;
 }
 
+function parseActiveMap(s, mtimeMs, nowMs) {
+    if (!s || typeof s !== 'object') return '';
+    const target = (s.target === 'map' || s.target === 'panel') ? s.target : '';
+    if (!target || s.state !== 'showing') return '';
+    // Custom bases publish heartbeat snapshots; retain their strict checks.
+    if ('dm_navigation' in s) {
+        if (nowMs - mtimeMs > MAX_AGE) return '';
+        return (s.dm_navigation === true && s.enabled === true && s.cluster_enabled === true) ? target : '';
+    }
+    // Upstream writes only when state changes: mtime is not a heartbeat.
+    // run() additionally requires a ready renderer and a shown target; both
+    // shipped service units bind this process to waze-on-cluster.service.
+    return (s.cluster === 1 || s.cluster === true) ? target : '';
+}
+
 function activeMap() {
     try {
-        if (Date.now() - fs.statSync(STATUS).mtimeMs > MAX_AGE) return '';
+        const st = fs.statSync(STATUS);
         const s = JSON.parse(fs.readFileSync(STATUS, 'utf8'));
-        if (s.dm_navigation === true && s.enabled === true && s.cluster_enabled === true &&
-            s.state === 'showing' && (s.target === 'map' || s.target === 'panel')) return s.target;
+        return parseActiveMap(s, st.mtimeMs, Date.now());
     } catch (_) { /* Status is absent while the projection service stops. */ }
     return '';
 }
@@ -2124,7 +2138,7 @@ function run(continuous = process.argv.includes('--continuous')) {
     console.log(continuous ? 'dashboard cards running continuously' : 'dashboard card trial ready');
 }
 
-module.exports = { appearance, renderCard, findCards, acquirePixels, cardSignature, inkDiffRatio, shouldHoldVisualJump, buildLayoutFmtKey };
+module.exports = { parseActiveMap, activeMap, appearance, renderCard, findCards, acquirePixels, cardSignature, inkDiffRatio, shouldHoldVisualJump, buildLayoutFmtKey };
 if (require.main === module) {
     // 热更新：源文件被 replace 时自动退出，systemd(Restart=always) 立刻用新代码重启，免手动 restart。
     try {

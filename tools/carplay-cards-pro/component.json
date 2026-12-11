@@ -9,7 +9,7 @@
       "path": "dashboard_cards.js",
       "from": "files/dashboard_cards.js",
       "mode": "0644",
-      "sha256": "fae046868c1aef17f6ccebaa55ffd854023371e418873a2a5804ca1546bd8381"
+      "sha256": "c76e8a9678d5eddde6ebc99eeb3ca0ea8bd910176b24182afa47635abb25c08b"
     },
     {
       "path": "speed_hud.js",

@@ -14,6 +14,8 @@
 - Upstream protocol turn cards rely on Apple's CarPlay route guidance metadata, which **Amap and Baidu Maps do not broadcast** on BMW iDrive 7;
 - Standard screen-capture card scripts struggle with Chinese map apps (missing or flickering cards on Baidu Maps), muddy daytime glass, black-boxed green highway exit badges, inconsistent lane-card heights, false subcards triggered by music lyrics, transition flicker, and Node 8 memory growth.
 
+Navigation-card status parsing supports upstream `robertnisipeanu/idrive-apps` (`cluster`, written only on state changes) and bases with a `dm_navigation` heartbeat. Vehicle validation is still required for each environment.
+
 This repository intentionally **does not bundle base projection binaries** (`cluster-render` / `waze-on-cluster`). It runs as a clean, drop-in overlay on top of your existing base and installs or upgrades in under a minute.
 
 ---
