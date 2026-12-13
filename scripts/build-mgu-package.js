@@ -18,7 +18,8 @@ const FILES_DIR = path.join(TOOL_DIR, 'files');
 const UNITS_DIR = path.join(TOOL_DIR, 'units');
 const DIST_DIR = path.join(REPO_ROOT, 'dist');
 const GITHUB_REPO = 'EMUHUME/BMW-iD7-CarPlay-Cards-Pro';
-const VERSION = process.argv[2] || '1.1.0';
+const REPO_JSON_PATH = path.join(REPO_ROOT, 'mgu-repo.json');
+const VERSION = process.argv[2] || JSON.parse(fs.readFileSync(REPO_JSON_PATH, 'utf8')).components[0].version;
 const MTIME = 1700000000;
 
 if (!/^\d+\.\d+\.\d+$/.test(VERSION)) {

@@ -16,5 +16,5 @@ jobs:
       - run: node --check components/dashboard_cards.js
       - run: node --check tools/carplay-cards-pro/files/dashboard_cards.js
       - run: node tests/active-map.test.js
-      - run: node scripts/build-mgu-package.js 1.2.0
+      - run: node scripts/build-mgu-package.js
       - run: git diff --exit-code
