@@ -14,6 +14,7 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
+Nice=10
 User=hmi_5000
 Group=hmi_5000
 SupplementaryGroups=tm_oap_app

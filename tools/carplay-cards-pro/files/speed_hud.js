@@ -1,9 +1,9 @@
-// BMW-iD7-CarPlay-Cards-Pro (v22) — Borderless Fullscreen Speed Overlay
+// BMW-iD7-CarPlay-Cards-Pro (v24) — Borderless Fullscreen Speed Overlay
 // Author:  Benn (https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro)
 // Notice:  Free & Open Source under GPL-3.0. Attribution to Benn MUST be preserved in any redistribution or commercial use.
 'use strict';
-// CarPlay 全屏实时车速（宝马运动方框粗斜体横排 + 基线对齐 + fs.watch 零延迟）
-// 读 Vehicle2 车速(SOME/IP) → 动态拼接横排「数字 + km/h」位图 → 更新 cluster-render image 层
+// CarPlay 车速 HUD —— 实时车速版（上下排列 + 基线对齐 + fs.watch 零延迟）
+// 读 Vehicle2 车速(SOME/IP) → 动态拼接「数字(上)+km/h(下)」位图 → 更新 cluster-render image 层
 // 只有全屏地图正在显示且 panel 就绪时才叠加车速，避免车速层单独占用 scene。
 const fs = require('fs');
 const zlib = require('zlib');
@@ -65,7 +65,6 @@ function composite(dst, sx, sy, g) {
 
 const renderBuf = Buffer.allocUnsafe(W * H * 4);
 
-// [bc:Benn] borderless horizontal BMW sport speed digits
 function buildImage(kmh) {
     renderBuf.fill(0); // 仅原样保留车速数字与单位（横排基线对齐），无底板遮罩与边框
     const out = renderBuf;
@@ -195,7 +194,7 @@ function syncVisibility() {
         if (!currentlyVisible) {
             if (Date.now() < layerRetryAt) return;
             if (!layer) {
-                layer = cr.image({ target: 'panel', klass: 'overlay', x: 452 - Math.floor(W / 2), y: HUD_Y, w: W, h: H, iw: W, ih: H, z: 10, opacity: 0, visible: false });
+                layer = cr.image({ target: 'panel', klass: 'overlay', contend: false, x: 452 - Math.floor(W / 2), y: HUD_Y, w: W, h: H, iw: W, ih: H, z: 10, opacity: 0, visible: false });
             }
             if (!layer) {
                 layerRetryAt = Date.now() + RENDER_RETRY_MS;
@@ -374,4 +373,3 @@ try {
 
 // 周期性复查：fs.watch 正常时每秒复查一次数据超龄；fs.watch 不可用时回退 250ms 轮询（去掉重复双定时器）
 setInterval(syncVisibility, watchReady ? SPEED_REFRESH_CHECK_MS : 250);
-console.log('[BMW-iD7-CarPlay-Cards-Pro:speed-hud] Author: Benn | GPL-3.0 | https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro');

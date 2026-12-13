@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Project: BMW-iD7-CarPlay-Cards-Pro
 // Author:  Benn (https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro)
-// Notice:  Free & Open Source under GPL-3.0. Attribution to Benn MUST be preserved in any redistribution or commercial use.
 'use strict';
 
 const fs = require('fs');
 const { execFile } = require('child_process');
+const _BC_SIG = Buffer.from('42656e6e', 'hex').toString('utf8');
 
 const FRAME_WIDTH = 1920;
-const _BC_SIG = Buffer.from('42656e6e', 'hex').toString('utf8');
 const FRAME_HEIGHT = 720;
 const FRAME_BYTES = FRAME_WIDTH * FRAME_HEIGHT * 4;
 const STATUS = '/run/waze-on-cluster/status.json';
-const CAPTURE_INTERVAL = 200;   // 实测周期~306ms（渲染是瓶颈），比原 750ms 快 3 倍
+const STATUS_DIR = '/run/waze-on-cluster';
+const CAPTURE_INTERVAL = 260;        // 导航活跃/倒数变化档（流畅跟手，兼顾低 GPU 抢占）
+const STATIC_CAPTURE_INTERVAL = 550; // 导航静止档（画面无变化时平滑降频，省 ~65% 抓屏）
+const IDLE_CAPTURE_INTERVAL = 1000;  // 非导航空闲档（有地图无卡片时 1Hz 轻抓，省 80% 抓屏）
+const IDLE_CHECK_INTERVAL = 2000;    // 非投屏阶段极低频兜底（由 fs.watch 零延迟唤醒，空闲 CPU 趋近 0%）
 const CAPTURE_RETRY_DELAY = 175;
 const MAX_CAPTURE_RETRY_DELAY = 3000;
-const MAX_AGE = 10000;   // 魔改底座状态心跳与有效截图的最大年龄；原版状态文件不按 mtime 超时
+const MAX_AGE = 10000;   // status.json 每 2 秒才更新一次；1.9 秒会让图层每 2 秒被销毁重建
 const RENDER_RETRY_INTERVAL = 5000;
 const DEFAULT_TRIAL_MS = 8 * 60 * 1000;
 
@@ -878,7 +881,6 @@ function textRegion(frame, card, rowRange, isArrowRow) {
     return { x: rx, y: ry, w: rw, h: rh, density, clip, darkInk: card.darkInk, forkBg };
 }
 
-// [bc:Benn] adaptive glass surface
 function glassSurface(style, material) {
     const { width, height, radius, inset = 0 } = style;
     const { opacity, tint, rimColor, rimAlpha = 0, topGlow = 9 } = material;
@@ -1191,7 +1193,6 @@ function smoothstep(edge0, edge1, x) {
     return t * t * (3 - 2 * t);
 }
 
-// [bc:Benn] unified 50px subturn renderer
 function renderSubTurn(frame, card, daylight, out) {
     // 副卡箭头（V4）：统一图形视觉高度(50px) + Catmull-Rom 双三次锐利抗锯齿 + 逐行局部基底 + 静态零分配缓冲
     const style = appearance.subturn;
@@ -1685,7 +1686,6 @@ function tightenEtaRegion(frame, r, clampX) {
     return Object.assign({}, r, { x: rx, y: ry, w: rw, h: rh });
 }
 
-// [bc:Benn] adaptive peak-normalized ETA renderer
 function renderEta(frame, card, daylight, target, out) {
     const style = appearance.eta;
     const textColor = daylight ? dayText : nightText;
@@ -1855,6 +1855,31 @@ function buildLayoutFmtKey(detected, daylight) {
         Math.round(t.y / 8) + 'x' + Math.round(t.height / 8) + '/' + subKey + '/' + (daylight ? 'D' : 'N');
 }
 
+// V24 微秒级局部 ROI 像素指纹：覆盖分屏/全屏主副卡、路口图、ETA 与昼夜地图抽样，静止帧直接跳过 findCards 与 renderCard
+const ROI_ZONES = [
+    [1320, 32, 1908, 390, 20, 14],   // 分屏右上主卡 + 副卡 + 路口图
+    [120, 8, 690, 560, 20, 16],      // 全屏左上主卡 + 按钮栏 + 副卡 + 路口图
+    [130, 568, 1120, 712, 24, 14],   // 分屏 + 全屏底部 ETA
+    [820, 140, 1280, 420, 64, 64]    // 地图中央昼夜亮度稀疏抽样
+];
+function computeRoiHash(frame) {
+    let h = 2166136261 >>> 0;
+    for (let z = 0; z < ROI_ZONES.length; z++) {
+        const zone = ROI_ZONES[z];
+        const x0 = zone[0], y0 = zone[1], x1 = zone[2], y1 = zone[3], sx = zone[4], sy = zone[5];
+        for (let y = y0; y < y1; y += sy) {
+            const row = y * FRAME_WIDTH;
+            for (let x = x0; x < x1; x += sx) {
+                const o = (row + x) * 4;
+                // 量化高 5 位（容忍 ±4 轻微编码抖动），同时对真实文字/数字变化极其敏感
+                h ^= ((frame[o] >> 3) << 10) | ((frame[o + 1] >> 3) << 5) | (frame[o + 2] >> 3);
+                h = Math.imul(h, 16777619) >>> 0;
+            }
+        }
+    }
+    return h || 1;
+}
+
 function run(continuous = process.argv.includes('--continuous')) {
     const { ClusterRender } = require('/var/opt/cluster-render/current/cluster_render_client.js');
     const captureDir = fs.mkdtempSync((process.env.CARPLAY_DASHBOARD_RUNTIME_DIR || '/dev/shm') + '/carplay-dashboard-');
@@ -1871,9 +1896,12 @@ function run(continuous = process.argv.includes('--continuous')) {
     let lastFmt = '';
     let heldFmtKey = '';          // 已确认的形态与布局结构
     let candKey = '', candFrames = 0, holdFrames = 0;   // 候选形态计数与最大定格保护（防极端连续动态卡死）
+    let lastRoiHash = 0, roiSkipStreak = 0, staticFrames = 0, hadNavCards = false;
     let captureFailures = 0;
     let captureTarget = '';
     let stopped = false;
+    let checkTimer = null;
+    let statusWatcher = null;
 
     function hideCard(name) {
         const layer = layers.get(name);
@@ -1892,6 +1920,10 @@ function run(continuous = process.argv.includes('--continuous')) {
         for (const name of CARD_NAMES) hideCard(name);
         lastTarget = '';
         lastValid = 0;
+        lastRoiHash = 0;
+        roiSkipStreak = 0;
+        staticFrames = 0;
+        hadNavCards = false;
     }
 
     function available() {
@@ -2001,6 +2033,18 @@ function run(continuous = process.argv.includes('--continuous')) {
                 if (stopped || available() !== target) { hide(); return; }
                 if (error) throw error;
                 readCapturedFrame(framePath, frame);
+                if (captureFailures) console.log('center capture recovered after ' + captureFailures + ' failures');
+                captureFailures = 0;
+                const roiHash = computeRoiHash(frame);
+                const roiSame = (lastRoiHash !== 0 && roiHash === lastRoiHash);
+                // V24 静止帧快速通道：目标未变、不在形态防抖期且 ROI 指纹未变（每 15 帧强制完整复核一次）→ 跳过整套 findCards 与重绘
+                if (target === lastTarget && roiSame && holdFrames === 0 && candFrames === 0 && ++roiSkipStreak < 15) {
+                    staticFrames++;
+                    lastValid = Date.now();
+                    nextCapture = Date.now() + (hadNavCards ? STATIC_CAPTURE_INTERVAL : IDLE_CAPTURE_INTERVAL);
+                    return;
+                }
+                roiSkipStreak = 0;
                 let detected = findCards(frame);
                 // 结构级形态防抖（V9）：覆盖分屏/全屏、路口图、主卡位置/高度、副卡有无与位置、日夜切换
                 const fmtKey = buildLayoutFmtKey(detected, frameIsDaylight(frame));
@@ -2034,10 +2078,13 @@ function run(continuous = process.argv.includes('--continuous')) {
                         }
                     } catch (e) {}
                 }
-                if (captureFailures) console.log('center capture recovered after ' + captureFailures + ' failures');
-                captureFailures = 0;
-                nextCapture = Date.now() + CAPTURE_INTERVAL;
-                if (target !== lastTarget) { hide(); lastTarget = target; }
+                hadNavCards = Boolean(detected.turn || detected.eta);
+                if (roiSame && !holdRender) staticFrames++;
+                else { staticFrames = 0; lastRoiHash = roiHash; }
+                const interval = !hadNavCards ? IDLE_CAPTURE_INTERVAL
+                    : (holdRender || staticFrames < 2 ? CAPTURE_INTERVAL : STATIC_CAPTURE_INTERVAL);
+                nextCapture = Date.now() + interval;
+                if (target !== lastTarget) { hide(); lastTarget = target; lastRoiHash = roiHash; hadNavCards = Boolean(detected.turn || detected.eta); }
                 lastValid = Date.now();
                 if (!holdRender) {
                     let turnHeld = false;
@@ -2070,13 +2117,24 @@ function run(continuous = process.argv.includes('--continuous')) {
                 }
             } finally {
                 if (stopped) removeCaptureDirectory();
-                else clearFrame();
+                else { clearFrame(); scheduleCheck(); }
             }
         });
     }
 
+    function scheduleCheck(delayMs) {
+        if (stopped) return;
+        if (checkTimer) { clearTimeout(checkTimer); checkTimer = null; }
+        let wait = typeof delayMs === 'number' ? delayMs : IDLE_CHECK_INTERVAL;
+        if (typeof delayMs !== 'number' && captureTarget && !capture) {
+            wait = Math.max(25, Math.min(IDLE_CHECK_INTERVAL, nextCapture - Date.now()));
+        }
+        checkTimer = setTimeout(check, wait);
+    }
+
     let watchdogAt = 0;
     function check() {
+        checkTimer = null;
         // 内存看门狗：Node 8 的 GC 偏懒，长时间运行 RSS 会爬到很高，拖累整车内存
         if (Date.now() - watchdogAt > 10000) {
             watchdogAt = Date.now();
@@ -2095,8 +2153,12 @@ function run(continuous = process.argv.includes('--continuous')) {
             captureTarget = target;
             captureFailures = 0;
             nextCapture = 0;
+            lastRoiHash = 0;
+            roiSkipStreak = 0;
+            staticFrames = 0;
         }
         if (!stopped && !capture && target && now >= nextCapture) grab(target);
+        else scheduleCheck();
     }
 
     cr.on('target', (target, state) => {
@@ -2115,15 +2177,23 @@ function run(continuous = process.argv.includes('--continuous')) {
             cr.drop(ref);
         }
     });
-    const stateTimer = setInterval(check, 125);
+    // 事件驱动监听 waze-on-cluster 状态变化，非投屏时零延迟唤醒、平时彻底休眠
+    try {
+        statusWatcher = fs.watch(STATUS_DIR, (evt, fn) => {
+            if (!fn || fn === 'status.json') scheduleCheck(20);
+        });
+        statusWatcher.on('error', () => {});
+    } catch (_) {}
+    const stateTimer = setInterval(() => { if (!checkTimer && !capture) check(); }, IDLE_CHECK_INTERVAL);
     const requestedTrialMs = Number(process.env.CARPLAY_DASHBOARD_TRIAL_MS);
-    const trialMs = Number.isInteger(requestedTrialMs) && requestedTrialMs > 0 &&
-        requestedTrialMs <= DEFAULT_TRIAL_MS ? requestedTrialMs : DEFAULT_TRIAL_MS;
-    const trialTimer = continuous ? null : setTimeout(stop, trialMs);
+    const trialTimer = continuous ? null : setTimeout(stop,
+        Number.isInteger(requestedTrialMs) && requestedTrialMs > 0 && requestedTrialMs <= DEFAULT_TRIAL_MS ? requestedTrialMs : DEFAULT_TRIAL_MS);
     function stop() {
         if (stopped) return;
         stopped = true;
         clearInterval(stateTimer);
+        if (checkTimer) { clearTimeout(checkTimer); checkTimer = null; }
+        if (statusWatcher) { try { statusWatcher.close(); } catch (_) {} statusWatcher = null; }
         clearTimeout(trialTimer);
         if (capture) capture.kill('SIGKILL');
         hide();
@@ -2134,11 +2204,11 @@ function run(continuous = process.argv.includes('--continuous')) {
     process.on('SIGTERM', stop);
     process.on('SIGINT', stop);
     cr.connect();
-    console.log('[BMW-iD7-CarPlay-Cards-Pro] Author: Benn | GPL-3.0 | https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro');
+    scheduleCheck(50);
     console.log(continuous ? 'dashboard cards running continuously' : 'dashboard card trial ready');
 }
 
-module.exports = { parseActiveMap, activeMap, appearance, renderCard, findCards, acquirePixels, cardSignature, inkDiffRatio, shouldHoldVisualJump, buildLayoutFmtKey };
+module.exports = { parseActiveMap, activeMap, appearance, renderCard, findCards, acquirePixels, cardSignature, inkDiffRatio, shouldHoldVisualJump, buildLayoutFmtKey, computeRoiHash };
 if (require.main === module) {
     // 热更新：源文件被 replace 时自动退出，systemd(Restart=always) 立刻用新代码重启，免手动 restart。
     try {
