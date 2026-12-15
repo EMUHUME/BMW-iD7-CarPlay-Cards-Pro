@@ -2,7 +2,7 @@
 
 **BMW iDrive 7 CarPlay Cluster Lane Guidance & Adaptive Frosted Navigation Cards**
 
-[中文 README](./README.md) · [🚀 Quick Install](#-quick-install-choose-either-track) · [⚠️ Before You Install](#-before-you-install) · [📜 Attribution Notice](./NOTICE)
+[中文 README](./README.md) · [🚀 Quick Install](#-quick-install-choose-either-track) · [⚠️ Before You Install](#-before-you-install) · [📝 Changelog](./CHANGELOG.md) · [📜 Attribution Notice](./NOTICE)
 
 > **Free & Open Source · GPL-3.0 · Author: Benn**
 > Refined across **31 iterations** and **58 real-road vehicle test cases** on BMW iDrive 7 (MGU). Built as a drop-in overlay enhancement on top of `cluster-render` + `waze-on-cluster`, with deep support for **Amap (高德)** and **Baidu Maps (百度地图)** alongside obsidian liquid-metal rim day/night aesthetics.
