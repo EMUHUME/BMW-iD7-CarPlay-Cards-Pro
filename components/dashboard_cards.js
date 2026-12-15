@@ -6,7 +6,6 @@
 const fs = require('fs');
 const { execFile } = require('child_process');
 const _BC_SIG = Buffer.from('42656e6e', 'hex').toString('utf8');
-
 const FRAME_WIDTH = 1920;
 const FRAME_HEIGHT = 720;
 const FRAME_BYTES = FRAME_WIDTH * FRAME_HEIGHT * 4;
@@ -45,7 +44,7 @@ const mainTurnWithControlsAndLanes = { ...mainTurnWithControls,
 // 白天浅色卡：车道行「嵌在主卡内」，但主卡位图只画箭头+距离+路名，
 // 车道行交给副卡图层单独渲染（否则会和路名挤在一起，还会多出一条装饰横线）
 const dashboardTurnLight = { ...dashboardTurn, darkInk: true, baseY: 40,
-    rows: [[31, 116], [116, 169]] };
+    rows: [[31, 108], [108, 165]] };
 const dashboardTurnLightCompact = { ...dashboardTurnLight, y: 24, baseY: 24, height: 140,
     rows: [[12, 105], [72, 117, 108]], overlappingArrow: true };
 const dashboardEtaLight = { ...dashboardEta, darkInk: true };
@@ -75,19 +74,37 @@ const appearance = {
     eta: { width: etaSize.w, height: etaSize.h, radius: 18, inset: 72,
         map: { x: 259, y: 422, ...etaSize }, panel: { x: 675, y: 558, ...etaSize } }
 };
+// V31 全屏右侧垂直居中：无副卡时主卡独自居中于 y=312..421（中心 366.5）；
+// 出现副卡时主卡+3px间距+副卡（总高 174px）整体居中于 y=280..454（中心 367.0），视觉完全居中不偏下
+function cardPlacement(name, target, hasSubturn) {
+    const base = appearance[name][target];
+    if (target === 'panel' && hasSubturn) {
+        if (name === 'turn') return Object.assign({}, base, { y: 280 });
+        if (name === 'subturn') return Object.assign({}, base, { y: 392 });
+    }
+    return base;
+}
 // subturn 必须用同一个对象引用返回（只更新坐标）：present() 靠对象身份判断是否复用图层，
 // 若每帧新建对象，它会一直以为"换了张卡"而永远不真正创建图层。
 // 分屏 / 全屏各一个稳定对象：切换布局时对象身份变化，副卡片和主卡一起「防抖重置」，保证同进同出。
 const subTurnCardSplit = { name: 'subturn', source: 'dashboard', x: 0, y: 0, width: 0, height: 0 };
 const subTurnCardFull = { name: 'subturn', source: 'main', x: 0, y: 0, width: 0, height: 0 };
-// V6 协调质感玻璃底板（2.2px 精致微边）：
-// 夜间暗底地图 → 方案 B：BMW 仪表深冷蓝灰玻璃 + 纯白字（沉稳不刺眼、与暗夜地图和宝马仪表融为一体）
-// 白天亮底地图 → 方案 A：苹果白瓷磨砂浅底 + 深炭青黑字（彻底告别中灰发脏与粗黑暗边、清爽通透）
-const nightText = [248, 250, 252];
-const dayText = [18, 30, 46];
-const nightGlass = { tint: [26, 36, 49], opacity: 0.84, rimColor: [120, 142, 168], rimAlpha: 0.35, topGlow: 10 };
-const dayGlass = { tint: [242, 245, 250], opacity: 0.84, rimColor: [185, 196, 210], rimAlpha: 0.55, topGlow: 9 };
-const dayEtaGlass = dayGlass;   // 与主/副卡完全绑定：共用同一套材质，改 dayGlass 三张卡一起变
+// V28 深邃曜石黑 + 液态金属高光立体边框（含白天釉面珍珠白瓷 + 钛银立体高光边双层适配）
+const nightText = [250, 252, 255];
+const dayText = [15, 24, 38];
+const nightGlass = {
+    mode: 'obsidian-rim', day: false,
+    tint: [11, 13, 18], subTint: [24, 34, 52],
+    opacity: 0.88, subOpacity: 0.78,
+    rimHi: [255, 255, 255], rimLo: [84, 94, 110], topGlow: 7
+};
+const dayGlass = {
+    mode: 'obsidian-rim', day: true,
+    tint: [247, 249, 253], subTint: [236, 242, 250],
+    opacity: 0.90, subOpacity: 0.84,
+    rimHi: [255, 255, 255], rimLo: [106, 120, 140], topGlow: 6
+};
+const dayEtaGlass = dayGlass;
 
 function sample(frame, x, y, width, height, test, step = 2) {
     let matches = 0;
@@ -121,7 +138,20 @@ function hasMapMark(frame, x, y, width, height) {
         sample(frame, x, y, width, height, bright) > 0.12;
 }
 
+function isQuickDestTile(frame) {
+    // 识别高德分屏未导航常用地点建议卡（左橙「回家/在家附近」圆标 + 右蓝「公司」圆标），昼夜深浅主题通用
+    const isOrange = (r, g, b) => r > 185 && g > 75 && g < 185 && b < 95 && (r - b) > 105;
+    const isBlue = (r, g, b) => b > 175 && r < 100 && g > 65 && (b - r) > 90;
+    return sample(frame, 1440, 48, 120, 100, isOrange) > 0.08 &&
+        sample(frame, 1665, 48, 120, 100, isBlue) > 0.08;
+}
+
 function dashboardTileVisible(frame) {
+    // V29：双重正交防误判——1) 排除未导航常用地点双圆标卡；2) 必须存在左侧白色转向箭头区（x=1345..1435, y=26..260），
+    // 彻底避免白天亮地图 + 深色主题下，把任何非导航卡片（回家/公司、日历、天气等）误当成导航主卡（case-056/057）
+    if (isQuickDestTile(frame)) return false;
+    if (sample(frame, 1345, 26, 90, 234, bright) < 0.025) return false;
+
     // The card starts immediately to the right of the map gutter. Read its
     // edge only, so an image in the card is not interpreted as text.
     let edges = 0;
@@ -219,8 +249,24 @@ function fitDashboardRows(frame, card) {
     const [distance, road] = dashboardTextBands(frame, origin + 6, end, inkPred);
     if (!distance || !road || road.top - distance.bottom < 9) return rows;
     const start = Math.min(rows[0][0], Math.max(4, distance.top - origin - 25));
-    const split = road.top - origin - 2;
-    const bottom = Math.min(card.height, road.bottom - origin + 5);
+    // V26：若路名行左侧含绿色高速出口标牌（顶部比文字高 ~5px、底部低 ~4px），split 必须避开绿标顶边，防止切出异常横线
+    let row2Top = road.top, row2Bot = road.bottom;
+    const gx0 = card.x + 10, gx1 = Math.min(card.x + 220, FRAME_WIDTH - 1);
+    const gy0 = Math.max(distance.bottom + 4, road.top - 14);
+    const gy1 = Math.min(end, road.bottom + 10);
+    for (let y = gy0; y <= gy1; y++) {
+        let gHits = 0;
+        for (let x = gx0; x < gx1; x += 3) {
+            const o = (y * FRAME_WIDTH + x) * 4;
+            if (frame[o + 1] > 110 && frame[o + 1] > frame[o + 2] + 35 && frame[o + 1] > frame[o] + 20) gHits++;
+        }
+        if (gHits >= 4) {
+            if (y < row2Top) row2Top = y;
+            if (y > row2Bot) row2Bot = y;
+        }
+    }
+    const split = Math.max(distance.bottom - origin + 2, row2Top - origin - 3);
+    const bottom = Math.min(card.height, row2Bot - origin + 5);
     // 紧凑左右排（如掉头/紧凑双行）：左侧箭头贯通伸入路名行，且箭头与路名间存在清晰空白走廊
     const gapY = road.top - distance.bottom;
     if (gapY <= 28) {
@@ -289,10 +335,12 @@ function dashboardEtaCard(frame, regular, light) {
 }
 
 function lightDashboardTurnVisible(frame) {
-    return sample(frame, 1730, 115, 110, 65, lightBacking) > 0.85 &&
-        sample(frame, 1350, 72, 80, 90, darkGlyph) > 0.055 &&
-        sample(frame, 1442, 80, 225, 82, darkGlyph) > 0.035 &&
-        sample(frame, 1340, 165, 310, 44, darkGlyph) > 0.035;
+    // V26：浅底采样移至右上纯净区 (1730,54)，避免长路名换行时压到 (1730,115) 导致浅底占比跌到 0.84 漏判；
+    // 同时放宽箭头/距离/路名纵向窗口以统一覆盖常规态与换行上移 20px 态（case-029/030/051~054）
+    return sample(frame, 1730, 54, 110, 69, lightBacking) > 0.85 &&
+        sample(frame, 1350, 58, 80, 100, darkGlyph) > 0.055 &&
+        sample(frame, 1442, 68, 225, 86, darkGlyph) > 0.035 &&
+        sample(frame, 1340, 145, 310, 62, darkGlyph) > 0.035;
 }
 
 function compactLightDashboardTurnVisible(frame) {
@@ -328,7 +376,76 @@ function mainTurnWithVisibleLanes(frame, regular, extended) {
     return regular;
 }
 
-// 自适应检测路口示意图（绿/蓝区域 bbox）。有则返回 {x,y,w,h}，无则 null。
+// V30 兜底检测分屏「实景车道级大图」（真实街景照片非大面积绿/蓝卡通底，按顶栏转向箭头 + 相对左右卡片底色留白的居中致密纹理矩形定位，兼顾深浅双主题）
+function findRealViewDiagram(frame) {
+    const lightHdr = sample(frame, 1730, 20, 110, 56, lightBacking) > 0.60;
+    let bHit = 0, dHit = 0, tot = 0;
+    for (let y = 14; y < 86; y += 2) {
+        for (let x = 1345; x < 1435; x += 2) {
+            const o = (y * FRAME_WIDTH + x) * 4;
+            const r = frame[o + 2], g = frame[o + 1], b = frame[o];
+            if (bright(r, g, b)) bHit++;
+            if (darkGlyph(r, g, b)) dHit++;
+            tot++;
+        }
+    }
+    const inkRatio = lightHdr ? (dHit / tot) : (bHit / tot);
+    if (inkRatio < 0.045 || inkRatio > 0.65) return null;
+
+    const rowL = new Int16Array(370);
+    const rowR = new Int16Array(370);
+    rowL.fill(-1); rowR.fill(-1);
+    for (let y = 80; y <= 360; y++) {
+        const oL = (y * FRAME_WIDTH + 1356) * 4, oR = (y * FRAME_WIDTH + 1872) * 4;
+        if (pixelDifference(frame, oL, oR) > 45) continue;
+        const mb = (frame[oL] + frame[oR]) >> 1;
+        const mg = (frame[oL + 1] + frame[oR + 1]) >> 1;
+        const mr = (frame[oL + 2] + frame[oR + 2]) >> 1;
+        let lx = -1, rx = -1, hits = 0;
+        for (let x = 1390; x <= 1838; x += 2) {
+            const o = (y * FRAME_WIDTH + x) * 4;
+            const d = Math.abs(frame[o] - mb) + Math.abs(frame[o + 1] - mg) + Math.abs(frame[o + 2] - mr);
+            if (d > 42) {
+                if (lx < 0) lx = x;
+                rx = x;
+                hits++;
+            }
+        }
+        const span = rx >= lx ? (rx - lx + 1) : 0;
+        if (span >= 220 && span <= 440 && (hits * 2) / span >= 0.68 && Math.abs((lx + rx) / 2 - 1614) <= 32) {
+            rowL[y] = lx; rowR[y] = rx;
+        }
+    }
+    let bestS = -1, bestE = -1, curS = -1, curE = -1;
+    for (let y = 80; y <= 360; y++) {
+        if (rowL[y] >= 0) {
+            if (curS < 0) curS = y;
+            else if (y - curE > 4) {
+                if (curE - curS > bestE - bestS) { bestS = curS; bestE = curE; }
+                curS = y;
+            }
+            curE = y;
+        }
+    }
+    if (curS >= 0 && curE - curS > bestE - bestS) { bestS = curS; bestE = curE; }
+    if (bestS < 0 || bestE - bestS + 1 < 140) return null;
+    const ls = [], rs = [];
+    for (let y = bestS; y <= bestE; y++) { if (rowL[y] >= 0) { ls.push(rowL[y]); rs.push(rowR[y]); } }
+    ls.sort((a, b) => a - b); rs.sort((a, b) => a - b);
+    const x0 = ls[Math.floor(ls.length / 2)], x1 = rs[Math.floor(rs.length / 2)];
+    // 校验内部具备真实照片纹理梯度（排除纯色色块误判）
+    let texHits = 0, texTot = 0;
+    for (let y = bestS + 8; y <= bestE - 8; y += 6) {
+        for (let x = x0 + 8; x <= x1 - 12; x += 6) {
+            if (pixelDifference(frame, (y * FRAME_WIDTH + x) * 4, (y * FRAME_WIDTH + x + 4) * 4) > 20) texHits++;
+            texTot++;
+        }
+    }
+    if (!texTot || texHits / texTot < 0.12) return null;
+    return { x: x0, y: bestS, w: x1 - x0 + 1, h: bestE - bestS + 1 };
+}
+
+// 自适应检测路口示意图（绿/蓝区域 bbox，未命中时兜底识别实景车道级大图）。有则返回 {x,y,w,h}，无则 null。
 function findDiagram(frame, card) {
     // 只在卡片内找示意图；按「连续绿/蓝块」取完整 bbox（允许中间有道路的暗色间隙）
     const xs = Math.max(card ? card.x + 4 : 1300, 1300);
@@ -351,7 +468,7 @@ function findDiagram(frame, card) {
         }
         rowN[y] = rn;
     }
-    if (cnt <= 10000) return null;
+    if (cnt <= 10000) return findRealViewDiagram(frame);
     // 竖直方向：取最大的一块连续绿/蓝（允许 ≤38 行间隙，覆盖横穿路口图的黑灰路面与黄色引导线）
     const blocks = [];
     let start = -1, last = -1;
@@ -397,7 +514,7 @@ function findDiagram(frame, card) {
 }
 
 // 路口图卡片：稳定对象（每帧只改坐标，保证 present 复用图层）
-const junctionCard = { name: 'turn', source: 'dashboard', format: 'junction', x: 1300, y: 0, width: 600, height: 300, diagram: { x: 0, y: 0, w: 1, h: 1 }, rows: [[0, 100]], darkInk: false };
+const junctionCard = { name: 'turn', source: 'dashboard', format: 'junction', x: 1324, y: 12, width: 576, height: 300, diagram: { x: 0, y: 0, w: 1, h: 1 }, rows: [[0, 100]], darkInk: false };
 
 // 静态复用暂存缓冲：消除 findSubArrow / renderSubTurn 逐行临时数组与 subarray 视图带来的 GC 峰值
 const scratchMedRow = new Float32Array(2048);
@@ -472,7 +589,7 @@ function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refR
         for (let y = a2; y < b2 && rrLen < scratchMedList.length; y += 2) scratchMedList[rrLen++] = rowMedAt(y);
         if (rrLen) {
             sortRange(scratchMedList, rrLen);
-            refBg = scratchMedList[Math.floor(rrLen * 0.35)];
+            refBg = scratchMedList[Math.floor(rrLen * (darkInk ? 0.75 : 0.35))];
         }
     }
     const bands = [];
@@ -481,7 +598,7 @@ function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refR
     for (let y = ys; y < (ye || 520); y++) {
         const med = (darkInk || useBandCheck) ? rowMedAt(y) : 0;
         if (refBg != null) {
-            const leftCard = darkInk ? (Math.abs(med - refBg) > 35) : (med < refBg - 18);
+            const leftCard = darkInk ? (med < refBg - 65 || med > refBg + 55) : (med < refBg - 18);
             off = leftCard ? off + 1 : 0;
             if (off >= (darkInk ? 6 : 4)) break;
         }
@@ -636,17 +753,26 @@ function findCards(frame) {
     if (amapSplit || fallbackSplit) {
         const dg = findDiagram(frame, junctionTurn);
         if (dg) {
-            // 有示意图 → 路口图（自适应坐标，兼容带/不带路名两种）
+            // 有示意图 → 路口图（自适应坐标，兼容带/不带路名与深浅主题）
             junctionCard.diagram = dg;
-            junctionCard.y = Math.max(0, dg.y - 150);
+            junctionCard.x = 1324;
+            junctionCard.width = 576;
+            junctionCard.y = Math.max(12, dg.y - 150);
             junctionCard.height = (dg.y - junctionCard.y) + dg.h;
             junctionCard.rows = [[0, Math.max(10, dg.y - junctionCard.y - 6)]];
-            const lightHeader = sample(frame, dg.x + 100, Math.max(0, dg.y - 60), 240, 50, lightBacking) > 0.85;
+            // V25：采样顶栏右侧纯净背景（避开左侧箭头与距离文字），用中位亮度阈值 >155 区分浅底(lum≈201)与深底(lum≈52)
+            const hdrX = Math.min(1640, dg.x + 220);
+            const hdrY = Math.max(14, dg.y - 58);
+            const lightHeader = sample(frame, hdrX, hdrY, 220, 44, (r, g, b) => ((r * 77 + g * 150 + b * 29) >> 8) > 155) > 0.65;
+            junctionCard.x = lightHeader ? 1344 : 1324;
+            junctionCard.width = lightHeader ? 532 : 576;
             junctionCard.darkInk = lightHeader;
             result.turn = junctionCard;
             result.eta = dashboardEtaCard(frame, dashboardEta, dashboardEtaLight);
             return result;
         }
+        const lightDashCard = sample(frame, 1730, 54, 110, 69, lightBacking) > 0.60 ||
+            sample(frame, 1730, 115, 110, 65, lightBacking) > 0.60;
         if (junctionVisible(frame, junctionTurn)) {
             // The illustration is copied as-is. Only the header's ink polarity changes.
             const lightHeader = sample(frame, 1630, 18, 240, 56, lightBacking) > 0.85 &&
@@ -657,16 +783,18 @@ function findCards(frame) {
         else if (lightDashboardTurnVisible(frame)) result.turn = dashboardTurnLight;
         else if (compactLightDashboardTurnVisible(frame)) result.turn = dashboardTurnLightCompact;
         else if (shiftedLightDashboardTurnVisible(frame)) result.turn = dashboardTurnLight;
-        // dashboardTurnShort 暂时禁用（行范围对高卡布局不匹配）
-        else if (sample(frame, 1350, 64, 85, 21, bright) > 0.065 &&
+        // V27：浅色分屏卡片与深色分屏卡片严格互斥（同 dashboardEtaCard / mainEtaCard），
+        // 避免白天浅色未导航/常用地点建议卡（case-055）落入深色 bright / dashboardTileVisible 分支把浅色卡底误判为亮字
+        else if (!lightDashCard &&
+            sample(frame, 1350, 64, 85, 21, bright) > 0.065 &&
             sample(frame, 1443, 73, 165, 34, bright) > 0.048 &&
             sample(frame, 1351, 150, 265, 31, bright) > 0.075) result.turn = dashboardTurnCompact;
         // dashboardTurnLower 暂时禁用：它的行扫描区间(94..266)与实际布局对不上，会把副卡卷进主卡
         // else if (lowerDashboardRows(frame)) result.turn = dashboardTurnLower;
-        else if (dashboardTileVisible(frame) ||
+        else if (!lightDashCard && (dashboardTileVisible(frame) ||
             (sample(frame, 1350, 78, 80, 86, bright) > 0.065 &&
              sample(frame, 1442, 80, 225, 86, bright) > 0.028 &&
-             sample(frame, 1340, 157, 350, 57, bright) > 0.026)) result.turn = dashboardTurn;
+             sample(frame, 1340, 157, 350, 57, bright) > 0.026))) result.turn = dashboardTurn;
         // 副卡片（下个转弯预览）：中控主卡下方中间的小箭头，位置随布局浮动，自适应找。
         // 普通卡的 y 跟随实际箭头位置（应对卡片整体下移的布局）
         if (result.turn && result.turn.format !== 'junction' && result.turn.rows) {
@@ -685,11 +813,11 @@ function findCards(frame) {
         let sub = result.turn && result.turn.format !== 'junction'
             ? findSubArrow(frame, 1500, 1800, subTop, 520, subTop, true, result.turn.darkInk,
                 (result.turn.rows && result.turn.rows[1]) ? [result.turn.y + result.turn.rows[1][0], result.turn.y + result.turn.rows[1][1]] : null) : null;
-        // 副卡必须在卡片水平中心附近（±60），既覆盖全部实测车道组(±31px)又拦截左对齐媒体歌词
+        // 副卡必须在卡片水平中心附近（±85，覆盖最右 2/5 激活车道如 case-054，同时拦截左对齐媒体歌词 >150px）
         if (sub) {
             const cx = (result.turn.x + result.turn.width / 2);
             const sc = (sub.x0 + sub.x1) / 2;
-            if (Math.abs(sc - cx) > 60) sub = null;
+            if (Math.abs(sc - cx) > 85) sub = null;
         }
         if (sub) {
             // 边距自适应：单个窄箭头用小边距（否则箭头在宽条里显得很小），车道组用大边距（含灰色部分）
@@ -883,25 +1011,67 @@ function textRegion(frame, card, rowRange, isArrowRow) {
 
 function glassSurface(style, material) {
     const { width, height, radius, inset = 0 } = style;
-    const { opacity, tint, rimColor, rimAlpha = 0, topGlow = 9 } = material;
+    const isSub = height === appearance.subturn.height && inset === 0;
+    const tint = (isSub && material.subTint) ? material.subTint : material.tint;
+    const opacity = (isSub && material.subOpacity) ? material.subOpacity : material.opacity;
+    const { rimHi, rimLo, topGlow = 6, day = false } = material;
     const pixels = Buffer.alloc(width * height * 4);
+    const innerW = width - inset * 2;
+    const cx = inset + innerW * 0.5;
+    const cy = height * 0.5;
     for (let row = 0; row < height; row++) {
-        const light = 1 - row / (height - 1);
+        const light = 1 - row / Math.max(1, height - 1);
         const edgeY = Math.min(row + 0.5, height - row - 0.5);
         for (let col = inset; col < width - inset; col++) {
             const edgeX = Math.min(col + 0.5, width - col - 0.5) - inset;
-            const edge = radius - Math.hypot(Math.max(radius - edgeX, 0), Math.max(radius - edgeY, 0));
+            const dxCorner = Math.max(radius - edgeX, 0);
+            const dyCorner = Math.max(radius - edgeY, 0);
+            const edge = radius - Math.hypot(dxCorner, dyCorner);
             const coverage = Math.max(0, Math.min(1, edge + 0.5));
             if (!coverage) continue;
-            // 2.2px 精致微边替代原 4px 灰黑粗框，浅底/深底均通透利落
-            const rim = Math.max(0, 1 - Math.max(0, edge) / 2.2);
-            const i = (row * width + col) * 4;
-            for (let channel = 0; channel < 3; channel++) {
-                const base = Math.min(255, Math.max(0, tint[channel] + topGlow * light));
-                const val = rimColor ? (base * (1 - rim * rimAlpha) + rimColor[channel] * (rim * rimAlpha)) : base;
-                pixels[i + channel] = Math.round(Math.min(255, Math.max(0, val)));
+            // 沿真实圆角轮廓法线计算双光源（左上主光 + 右下反光）液态金属高光立体边框
+            let nx = 0, ny = 0;
+            if (dxCorner > 0 || dyCorner > 0) {
+                nx = (col < cx ? -dxCorner : dxCorner);
+                ny = (row < cy ? -dyCorner : dyCorner);
+            } else if (edgeX < edgeY) {
+                nx = col < cx ? -1 : 1;
+            } else {
+                ny = row < cy ? -1 : 1;
             }
-            const alpha = Math.min(1, opacity + 0.04 * light + rim * 0.08);
+            const nlen = Math.hypot(nx, ny) || 1;
+            nx /= nlen; ny /= nlen;
+            const dotTL = Math.max(0, nx * (-0.58) + ny * (-0.81));
+            const dotBR = Math.max(0, nx * 0.58 + ny * 0.81);
+            const spec = Math.min(1, Math.pow(dotTL, 1.55) * 1.15 + Math.pow(dotBR, 1.8) * 0.88 + Math.max(0, -ny) * 0.25);
+            const rimCore = Math.max(0, 1 - Math.max(0, edge) / (height <= 48 ? 2.2 : 2.6));
+            const rimHalo = Math.max(0, 1 - Math.max(0, edge) / (height <= 48 ? 3.2 : 5.8));
+            const i = (row * width + col) * 4;
+            let r, g, b;
+            for (let ch = 0; ch < 3; ch++) {
+                const base = Math.min(255, Math.max(0, tint[ch] + topGlow * light));
+                if (!day) {
+                    const rCol = rimLo[ch] + (rimHi[ch] - rimLo[ch]) * spec;
+                    const rimMix = rimCore * (0.48 + 0.52 * spec);
+                    const haloMix = rimHalo * rimHalo * spec * 0.24;
+                    const val = base * (1 - rimMix) + rCol * rimMix + rimHi[ch] * haloMix;
+                    if (ch === 0) r = val; else if (ch === 1) g = val; else b = val;
+                } else {
+                    // 白天亮地图：外缘 2.1px 立体深钛银金属边（左上/右下高光银、暗面深冷钛灰）+ 内侧纯白抛光高光弧
+                    const outerMetal = Math.max(0, 1 - Math.max(0, edge) / 2.1);
+                    const innerSpec = Math.max(0, 1 - Math.abs(edge - 2.9) / 1.8) * spec;
+                    const darkBezel = 74 + ch * 10;
+                    const brightBezel = 188 + ch * 8;
+                    const mCol = darkBezel + (brightBezel - darkBezel) * spec;
+                    let val = base * (1 - outerMetal * 0.88) + mCol * (outerMetal * 0.88);
+                    val = val * (1 - innerSpec * 0.92) + 255 * (innerSpec * 0.92);
+                    if (ch === 0) r = val; else if (ch === 1) g = val; else b = val;
+                }
+            }
+            const alpha = Math.min(1, opacity + rimCore * (day ? 0.10 : (0.12 + 0.10 * spec)));
+            pixels[i] = Math.round(Math.min(255, Math.max(0, r)));
+            pixels[i + 1] = Math.round(Math.min(255, Math.max(0, g)));
+            pixels[i + 2] = Math.round(Math.min(255, Math.max(0, b)));
             pixels[i + 3] = Math.round(255 * coverage * alpha);
         }
     }
@@ -1770,8 +1940,6 @@ function parseActiveMap(s, mtimeMs, nowMs) {
         return (s.dm_navigation === true && s.enabled === true && s.cluster_enabled === true) ? target : '';
     }
     // Upstream writes only when state changes: mtime is not a heartbeat.
-    // run() additionally requires a ready renderer and a shown target; both
-    // shipped service units bind this process to waze-on-cluster.service.
     return (s.cluster === 1 || s.cluster === true) ? target : '';
 }
 
@@ -1931,7 +2099,7 @@ function run(continuous = process.argv.includes('--continuous')) {
         return cr.ready && shown.has(target) ? target : '';
     }
 
-    function present(name, frame, target, card, otherCard) {
+    function present(name, frame, target, card, otherCard, hasSubturn) {
         let layer = layers.get(name);
         // A single missed detection is tolerable while the other card confirms
         // that the same source layout is still on screen.
@@ -1945,14 +2113,15 @@ function run(continuous = process.argv.includes('--continuous')) {
         }
         if (!card) return;
         if (!layer) {
-            layers.set(name, { card, target, ref: 0, previous: null, missed: false, retryAt: 0 });
+            layers.set(name, { card, target, ref: 0, previous: null, missed: false, retryAt: 0, placeY: null });
             return; // Wait for a second frame of the same source layout.
         }
         const cardChanged = layer.card !== card;
         layer.missed = false;
         if (Date.now() < layer.retryAt) return;
         const style = appearance[name];
-        // 内容指纹没变 → 直接复用上一帧，跳过渲染（省 CPU，也避免每帧分配缓冲把 RSS 顶高）
+        const place = cardPlacement(name, target, Boolean(hasSubturn));
+        // 内容指纹没变 → 直接复用上一帧，跳过渲染；若全屏副卡进出引起垂直居中坐标变化，则原地平滑更新 y
         const sig = cardSignature(frame, card);
         const dayNow = frameIsDaylight(frame);
         // 日夜变了就必须重绘（否则内容没变会被跳过 → 该卡不换色，造成主副卡不同步）
@@ -1960,6 +2129,10 @@ function run(continuous = process.argv.includes('--continuous')) {
         const reuseTooLong = Date.now() - (layer.renderedAt || 0) > 3000;
         if (layer.ref && !cardChanged && layer.sig === sig && layer.previous && layer.day === dayNow &&
             layer.target === target && !reuseTooLong) {
+            if (layer.placeY !== place.y) {
+                cr.set(layer.ref, { y: place.y });
+                layer.placeY = place.y;
+            }
             return;
         }
         layer.day = dayNow;
@@ -1974,11 +2147,15 @@ function run(continuous = process.argv.includes('--continuous')) {
         layer.sig = sig;
         if (!layer.ref) {
             layer.ref = cr.image(Object.assign({ target, klass: 'overlay', z: 6, visible: false,
-                contend: false, iw: style.width, ih: style.height }, style[target]));
+                contend: false, iw: style.width, ih: style.height }, place));
             if (!layer.ref) {
                 layer.retryAt = Date.now() + RENDER_RETRY_INTERVAL;
                 return;
             }
+            layer.placeY = place.y;
+        } else if (layer.placeY !== place.y) {
+            cr.set(layer.ref, { y: place.y });
+            layer.placeY = place.y;
         }
         layer.renderedAt = Date.now();          // 记录「最后一次真正重绘」时间（配合最大复用时长）
         if (layer.previous && layer.previous.equals(pixels)) {
@@ -2092,7 +2269,7 @@ function run(continuous = process.argv.includes('--continuous')) {
                         if (name === 'subturn' && turnHeld) continue; // 主卡大跳变待落稳时，副卡同步保持上一帧
                         const otherCard = detected[name === 'turn' ? 'eta' : 'turn'];
                         try {
-                            const st = present(name, frame, target, detected[name], otherCard);
+                            const st = present(name, frame, target, detected[name], otherCard, Boolean(detected.subturn));
                             if (name === 'turn' && st === 'hold') turnHeld = true;
                         } catch (e) {
                             hideCard(name);
@@ -2208,7 +2385,7 @@ function run(continuous = process.argv.includes('--continuous')) {
     console.log(continuous ? 'dashboard cards running continuously' : 'dashboard card trial ready');
 }
 
-module.exports = { parseActiveMap, activeMap, appearance, renderCard, findCards, acquirePixels, cardSignature, inkDiffRatio, shouldHoldVisualJump, buildLayoutFmtKey, computeRoiHash };
+module.exports = { parseActiveMap, activeMap, appearance, cardPlacement, renderCard, findCards, acquirePixels, cardSignature, inkDiffRatio, shouldHoldVisualJump, buildLayoutFmtKey, computeRoiHash };
 if (require.main === module) {
     // 热更新：源文件被 replace 时自动退出，systemd(Restart=always) 立刻用新代码重启，免手动 restart。
     try {

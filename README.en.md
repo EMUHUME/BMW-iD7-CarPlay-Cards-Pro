@@ -5,7 +5,7 @@
 [中文 README](./README.md) · [🚀 Quick Install](#-quick-install-choose-either-track) · [⚠️ Before You Install](#-before-you-install) · [📜 Attribution Notice](./NOTICE)
 
 > **Free & Open Source · GPL-3.0 · Author: Benn**
-> Refined across **24 iterations** and **49 real-road vehicle test cases** on BMW iDrive 7 (MGU). Built as a drop-in overlay enhancement on top of `cluster-render` + `waze-on-cluster`, with deep support for **Amap (高德)** and **Baidu Maps (百度地图)** alongside Apple-inspired day/night frosted glass aesthetics.
+> Refined across **31 iterations** and **58 real-road vehicle test cases** on BMW iDrive 7 (MGU). Built as a drop-in overlay enhancement on top of `cluster-render` + `waze-on-cluster`, with deep support for **Amap (高德)** and **Baidu Maps (百度地图)** alongside obsidian liquid-metal rim day/night aesthetics.
 
 ---
 
@@ -22,13 +22,13 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 
 ## ✨ Key Improvements vs. Upstream / Stock
 
-| Area | Upstream / Stock | `BMW-iD7-CarPlay-Cards-Pro` (v24) |
+| Area | Upstream / Stock | `BMW-iD7-CarPlay-Cards-Pro` (v31) |
 |---|---|---|
-| **Navigation Apps** | Protocol card blank on Amap/Baidu; stock capture misses Baidu | **Full Amap + Baidu Maps support** (split / fullscreen / 2D / 3D / top toolbar) |
+| **Navigation Apps** | Protocol card blank on Amap/Baidu; stock capture misses Baidu | **Full Amap + Baidu Maps support** (split / fullscreen / 2D / 3D / top toolbar / **Amap split-screen real-view street junction photos**, plus full-theme idle-card suppression) |
 | **Seamless Day/Night Adaptation** | Color inversion or muddy cards on theme/map switches | **Auto-adapts across Dark/Light HMI × Day/Night Map × Split/Fullscreen (8 combos)** — seamless switching through tunnels & dusk/dawn |
-| **Glass Aesthetics** | Flat dark or muddy gray backing | **Adaptive Frosted Glass**: BMW deep cool slate (night) & Apple porcelain frosted white (day) with `2.2px` micro-rim |
+| **Glass Aesthetics** | Flat dark or muddy gray backing | **Obsidian Liquid-Metal Rim**: deep obsidian black + dual specular liquid-metal rim (night) & pearl-white porcelain + titanium-silver outer bezel & inner highlight (day) |
 | **Green Exit Badges** | Black-boxed or left-clipped | **Emerald green rounded pills** with centered 3×3 supersampled crisp white text |
-| **Multi-Lane Subcards** | Inconsistent scale, lyric false positives | Unified `50px` visual height, Catmull-Rom AA, gray fork branches preserved, **zero lyric false triggers** |
+| **Multi-Lane Subcards** | Inconsistent scale, lyric false positives | Unified `50px` visual height, Catmull-Rom AA, gray fork branches preserved, **vertically centered main+subcard duo in fullscreen**, **zero lyric false triggers** |
 | **ETA Bar** | Soft/faint gray text & uneven margins | Unified glyph height (`≤ 1px` variance), per-segment contrast boost, balanced margins |
 | **Fullscreen Speed Overlay** | Stacked layout with mask/border, always polling | **Horizontal BMW M heavy sport bold-italic `58 km/h`** (crisp dark rim + subtle shadow, borderless, embedded glyph pack with zero external file deps), zero bus polling when hidden/sleeping |
 | **Transition Stability** | Flicker during maneuver animations | 2-frame structural debounce + visual-jump guard (`0ms` delay on distance countdowns) |
@@ -47,7 +47,7 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 ### 🛣️ 1. Lane-Level Guidance & 3D Junction Diagrams (Central vs. Fullscreen Mode)
 ![Multi-Lane Subcards](./docs/images/03-multilane-subcard.png)
 
-### 🌗 2. Adaptive Day & Night Frosted Glass (Central Map Mode)
+### 🌗 2. Adaptive Obsidian Liquid-Metal Rim (Central Map Mode: Night Obsidian vs. Day Pearl White)
 ![Day and Night Frosted Glass](./docs/images/01-day-night-glass.png)
 
 ### 🪧 3. Emerald Green Highway Exit Badges & Fork Arrows (Central Map Mode)

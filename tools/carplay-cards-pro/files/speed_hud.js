@@ -1,4 +1,4 @@
-// BMW-iD7-CarPlay-Cards-Pro (v24) — Borderless Fullscreen Speed Overlay
+// BMW-iD7-CarPlay-Cards-Pro (v31) — Borderless Fullscreen Speed Overlay
 // Author:  Benn (https://github.com/EMUHUME/BMW-iD7-CarPlay-Cards-Pro)
 // Notice:  Free & Open Source under GPL-3.0. Attribution to Benn MUST be preserved in any redistribution or commercial use.
 'use strict';
