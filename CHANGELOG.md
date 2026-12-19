@@ -2,6 +2,12 @@
 
 本文件记录 `BMW-iD7-CarPlay-Cards-Pro` 各公开版本的主要变化。
 
+## v1.4.4（2026-12-20）
+- **加固 `systemd` 服务单元退出与内存保护**：
+  - 导航卡与车速服务统一增加 `SuccessExitStatus=SIGTERM` 与 `KillMode=mixed`，即便极端负载下未跑完退出回调也不触发 `recmgr` 误判。
+  - 增加内存上限保护（导航卡 `MemoryLimit=256M`、车速层 `MemoryLimit=128M`）并统一 `Nice=10`。
+- **商店展示优化**：内置曜石液态金属自定义图标、独立 `author: "Benn"` 字段与底座依赖说明。
+
 ## v1.4.3（2026-12-20 · 基于 v34 实车精修）
 - **加固服务停止退出兜底（避免 `recmgr` 保护性重启）**：
   - **导航卡与车速层均移除 `exitFallback.unref()`**：确保即使原生扩展仍持有未释放的 libuv 句柄，`200ms`/`250ms` 兜底定时器仍会强制触发 `process.exit(0)`，远低于 `systemd` `TimeoutStopSec=5s`。
