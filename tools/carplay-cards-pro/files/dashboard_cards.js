@@ -832,7 +832,8 @@ function findCards(frame) {
             subTurnCardSplit.width = sw; subTurnCardSplit.height = sh;
             result.subturn = subTurnCardSplit;
         }
-        result.eta = dashboardEtaCard(frame, dashboardEta, dashboardEtaLight);
+        // V32：无有效主卡（非导航/巡航态）时严禁输出孤立 ETA，拦截百度/高德等巡航底栏（如 case-062「已行驶--米 <1分钟」）
+        result.eta = result.turn ? dashboardEtaCard(frame, dashboardEta, dashboardEtaLight) : null;
     } else if (amapFull || fallbackFull) {
         if (junctionVisible(frame, mainJunctionCompact)) result.turn = mainJunctionCompact;
         else if (junctionVisible(frame, mainJunctionTurn)) result.turn = mainJunctionTurn;
@@ -858,7 +859,8 @@ function findCards(frame) {
         } else if (amapMainTurnVisible(frame, mainTurnLight)) {
             result.turn = mainTurnLight;
         }
-        result.eta = mainEtaCard(frame, mainEta, mainEtaLight);
+        // V32：全屏路径同步绑定主卡与 ETA，杜绝无主卡时的孤立 ETA 误检
+        result.eta = result.turn ? mainEtaCard(frame, mainEta, mainEtaLight) : null;
         // 全屏布局的副卡片：无论顶部是否出现「退出导航/播报模式」按钮（主卡下移 108px），
         // 副卡始终紧贴主卡（或路口示意图）底边下方 ~74px 的深色条内，先核验条底色再搜索，
         // 既补齐 case-008/009 按钮态漏识别与 case-032/034 灰白车道，又杜绝 case-035 左对齐换行路名误判。
