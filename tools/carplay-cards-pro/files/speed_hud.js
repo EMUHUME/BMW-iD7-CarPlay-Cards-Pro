@@ -393,7 +393,8 @@ try {
 // 周期性复查：fs.watch 正常时每秒复查一次数据超龄；fs.watch 不可用时回退 250ms 轮询（去掉重复双定时器）
 const refreshTimer = setInterval(syncVisibility, watchReady ? SPEED_REFRESH_CHECK_MS : 250);
 
-// V33：注册 SIGTERM/SIGINT 优雅退出，清理定时器/监听器/图层并以退出码 0 快速退出，避免 recmgr 记为异常
+// V34：注册 SIGTERM/SIGINT 优雅退出——不在信号路径同步调用原生 someip.shutdown() 防阻塞/崩溃，
+// 且不调用 exitFallback.unref()，确保 200ms 内强制以退出码 0 退出，远低于 systemd 5s 超时
 function stop() {
     if (stopped) return;
     stopped = true;
@@ -405,12 +406,8 @@ function stop() {
     if (statusWatcher) { try { statusWatcher.close(); } catch (_) {} statusWatcher = null; }
     try { hideLayer(); } catch (_) {}
     try { cr.close(); } catch (_) {}
-    if (speedProxy && typeof speedProxy.shutdown === 'function') {
-        try { speedProxy.shutdown(); } catch (_) {}
-    }
     console.log('SPEED_HUD_STOPPED');
-    const exitFallback = setTimeout(function () { process.exit(0); }, 250);
-    if (exitFallback.unref) exitFallback.unref();
+    setTimeout(function () { process.exit(0); }, 200);
 }
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);

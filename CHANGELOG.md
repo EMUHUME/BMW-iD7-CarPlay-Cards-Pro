@@ -2,6 +2,11 @@
 
 本文件记录 `BMW-iD7-CarPlay-Cards-Pro` 各公开版本的主要变化。
 
+## v1.4.3（2026-12-20 · 基于 v34 实车精修）
+- **加固服务停止退出兜底（避免 `recmgr` 保护性重启）**：
+  - **导航卡与车速层均移除 `exitFallback.unref()`**：确保即使原生扩展仍持有未释放的 libuv 句柄，`200ms`/`250ms` 兜底定时器仍会强制触发 `process.exit(0)`，远低于 `systemd` `TimeoutStopSec=5s`。
+  - **车速层（`speed_hud.js`）移除 `stop()` 中的同步 `speedProxy.shutdown()`**：避免在信号路径里同步调用原厂 C++ `/usr/lib/someip.node` 的 `shutdown()` 引发阻塞或原生崩溃；并已新增静态守卫测试防止复发。
+
 ## v1.4.2（2026-12-20 · 基于 v33 实车精修）
 - **彻底修复服务停止挂死/异常退出触发 `recmgr` 车机保护性重启（`ERROR_RESET`）**：
   - **导航卡（`dashboard_cards.js`）**：热更新与状态目录监听 `fs.watch` 全部设为 `{ persistent: false }` 并保存句柄；收到 `SIGTERM`/`SIGINT` 后同步关闭两个 watcher、清理定时器/子进程/图层，并加 250ms `unref()` 兜底 `process.exit(0)`，杜绝 5 秒 `TimeoutStopSec` 超时被强杀。

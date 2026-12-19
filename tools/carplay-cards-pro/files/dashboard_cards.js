@@ -2382,9 +2382,8 @@ function run(continuous = process.argv.includes('--continuous')) {
         cr.close();
         if (!capture) removeCaptureDirectory();
         console.log('dashboard cards stopped normally');
-        // V33：防止残留句柄阻塞退出触发 systemd 5s 超时强杀与 recmgr 重启，兜底 250ms 内优雅退出码 0
-        const exitFallback = setTimeout(() => process.exit(0), 250);
-        if (exitFallback.unref) exitFallback.unref();
+        // V34：去掉 exitFallback.unref()，确保即使有残留句柄也在 250ms 内强制退出码 0，远低于 systemd 5s 超时
+        setTimeout(() => process.exit(0), 250);
     }
     process.on('SIGTERM', stop);
     process.on('SIGINT', stop);

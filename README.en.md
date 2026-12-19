@@ -22,7 +22,7 @@ This repository intentionally **does not bundle base projection binaries** (`clu
 
 ## ✨ Key Improvements vs. Upstream / Stock
 
-| Area | Upstream / Stock | `BMW-iD7-CarPlay-Cards-Pro` (v33) |
+| Area | Upstream / Stock | `BMW-iD7-CarPlay-Cards-Pro` (v34) |
 |---|---|---|
 | **Navigation Apps** | Protocol card blank on Amap/Baidu; stock capture misses Baidu | **Full Amap + Baidu Maps support** (split / fullscreen / 2D / 3D / top toolbar / **Amap split-screen real-view street junction photos**, plus full-theme idle-card suppression) |
 | **Seamless Day/Night Adaptation** | Color inversion or muddy cards on theme/map switches | **Auto-adapts across Dark/Light HMI × Day/Night Map × Split/Fullscreen (8 combos)** — seamless switching through tunnels & dusk/dawn |
