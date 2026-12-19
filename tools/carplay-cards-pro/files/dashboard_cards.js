@@ -2050,6 +2050,8 @@ function computeRoiHash(frame) {
     return h || 1;
 }
 
+let sourceWatcher = null;
+
 function run(continuous = process.argv.includes('--continuous')) {
     const { ClusterRender } = require('/var/opt/cluster-render/current/cluster_render_client.js');
     const captureDir = fs.mkdtempSync((process.env.CARPLAY_DASHBOARD_RUNTIME_DIR || '/dev/shm') + '/carplay-dashboard-');
@@ -2358,7 +2360,7 @@ function run(continuous = process.argv.includes('--continuous')) {
     });
     // 事件驱动监听 waze-on-cluster 状态变化，非投屏时零延迟唤醒、平时彻底休眠
     try {
-        statusWatcher = fs.watch(STATUS_DIR, (evt, fn) => {
+        statusWatcher = fs.watch(STATUS_DIR, { persistent: false }, (evt, fn) => {
             if (!fn || fn === 'status.json') scheduleCheck(20);
         });
         statusWatcher.on('error', () => {});
@@ -2373,12 +2375,16 @@ function run(continuous = process.argv.includes('--continuous')) {
         clearInterval(stateTimer);
         if (checkTimer) { clearTimeout(checkTimer); checkTimer = null; }
         if (statusWatcher) { try { statusWatcher.close(); } catch (_) {} statusWatcher = null; }
+        if (sourceWatcher) { try { sourceWatcher.close(); } catch (_) {} sourceWatcher = null; }
         clearTimeout(trialTimer);
-        if (capture) capture.kill('SIGKILL');
+        if (capture) { try { capture.kill('SIGKILL'); } catch (_) {} }
         hide();
         cr.close();
         if (!capture) removeCaptureDirectory();
         console.log('dashboard cards stopped normally');
+        // V33：防止残留句柄阻塞退出触发 systemd 5s 超时强杀与 recmgr 重启，兜底 250ms 内优雅退出码 0
+        const exitFallback = setTimeout(() => process.exit(0), 250);
+        if (exitFallback.unref) exitFallback.unref();
     }
     process.on('SIGTERM', stop);
     process.on('SIGINT', stop);
@@ -2392,12 +2398,13 @@ if (require.main === module) {
     // 热更新：源文件被 replace 时自动退出，systemd(Restart=always) 立刻用新代码重启，免手动 restart。
     try {
         let reloading = false;
-        fs.watch(__dirname, (evt, fn) => {
+        sourceWatcher = fs.watch(__dirname, { persistent: false }, (evt, fn) => {
             if (fn !== 'dashboard_cards.js' || reloading) return;
             reloading = true;
             console.log('SOURCE_CHANGED reloading');
             setTimeout(() => process.exit(0), 300);
         });
+        sourceWatcher.on('error', () => {});
     } catch (e) { /* 某些文件系统不支持 fs.watch，忽略 */ }
     run();
 }
