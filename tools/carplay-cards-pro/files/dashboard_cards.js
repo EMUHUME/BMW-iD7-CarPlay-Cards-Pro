@@ -61,6 +61,21 @@ const mainJunctionTurn = { name: 'turn', source: 'main', format: 'junction',
 const mainJunctionCompact = { name: 'turn', source: 'main', format: 'junction',
     x: 132, y: 12, width: 542, height: 144, rows: [[4, 91], [91, 140]],
     diagram: { x: 132, y: 156, w: 542, h: 348 } };
+// V35：≤iOS 18（或关闭智能显示缩放）经典缩放布局卡片模板（1920x720 独立坐标表，与 iOS 26 紧凑布局物理互斥）
+const classicDashboardTurn = { name: 'turn', source: 'dashboard', x: 1152, y: 40, baseY: 40, width: 740, height: 221,
+    rows: [[26, 114], [128, 178]] };
+const classicDashboardTurnLight = { ...classicDashboardTurn, darkInk: true };
+const classicDashboardEta = { name: 'eta', source: 'dashboard', x: 200, y: 604, width: 910, height: 50 };
+const classicDashboardEtaLight = { ...classicDashboardEta, darkInk: true };
+const classicMainTurn = { name: 'turn', source: 'main', x: 159, y: 24, width: 639, height: 176,
+    rows: [[16, 104], [114, 168]] };
+const classicMainTurnLight = { ...classicMainTurn, darkInk: true };
+const classicMainTurnWithControls = { name: 'turn', source: 'main', x: 159, y: 156, width: 639, height: 176,
+    rows: [[16, 102], [114, 168]] };
+const classicMainTurnLightWithControls = { ...classicMainTurnWithControls, darkInk: true };
+const classicMainEta = { name: 'eta', source: 'main', x: 159, y: 588, width: 639, height: 126,
+    rows: [[24, 62], [64, 108]], threeColEta: true };
+const classicMainEtaLight = { ...classicMainEta, darkInk: true };
 const CARD_NAMES = ['turn', 'subturn', 'eta'];
 const turnSize = { w: 384, h: 97 };
 const etaMinHeight = 38;
@@ -222,13 +237,13 @@ function mainEtaVisible(frame) {
     return top >= 5;
 }
 
-function dashboardTextBands(frame, from, to, inkPredicate) {
+function dashboardTextBands(frame, from, to, inkPredicate, x0 = 1434, x1 = 1834) {
     // Measure the two text bands to the right of the arrow, so its stem does
     // not merge the distance and road-name rows.
     const bands = [];
     for (let y = from; y < to; y++) {
         let ink = 0;
-        for (let x = 1434; x < 1834; x += 3) {
+        for (let x = x0; x < x1; x += 3) {
             const i = (y * FRAME_WIDTH + x) * 4;
             if (inkPredicate(frame[i + 2], frame[i + 1], frame[i])) ink++;
         }
@@ -246,7 +261,9 @@ function fitDashboardRows(frame, card) {
     const origin = card.y;
     const end = Math.min(origin + card.height, card.lanes ? card.lanes.y - 4 : 266);
     const inkPred = card.darkInk ? darkGlyph : bright;
-    const [distance, road] = dashboardTextBands(frame, origin + 6, end, inkPred);
+    const tx0 = card.x + 108;
+    const tx1 = Math.min(FRAME_WIDTH - 20, card.x + card.width - 68);
+    const [distance, road] = dashboardTextBands(frame, origin + 6, end, inkPred, tx0, tx1);
     if (!distance || !road || road.top - distance.bottom < 9) return rows;
     const start = Math.min(rows[0][0], Math.max(4, distance.top - origin - 25));
     // V26：若路名行左侧含绿色高速出口标牌（顶部比文字高 ~5px、底部低 ~4px），split 必须避开绿标顶边，防止切出异常横线
@@ -378,6 +395,12 @@ function mainTurnWithVisibleLanes(frame, regular, extended) {
 
 // V30 兜底检测分屏「实景车道级大图」（真实街景照片非大面积绿/蓝卡通底，按顶栏转向箭头 + 相对左右卡片底色留白的居中致密纹理矩形定位，兼顾深浅双主题）
 function findRealViewDiagram(frame) {
+    // V35：必须存在分屏卡片左边界（x=1308 vs 1319），彻底防止白天全屏 3D 地图右上角亮白天空+建筑误判为分屏实景路口图
+    let splitEdges = 0;
+    for (const y of [48, 104, 168, 232, 302]) {
+        if (pixelDifference(frame, (y * FRAME_WIDTH + 1308) * 4, (y * FRAME_WIDTH + 1319) * 4) > 24) splitEdges++;
+    }
+    if (splitEdges < 3) return null;
     const lightHdr = sample(frame, 1730, 20, 110, 56, lightBacking) > 0.60;
     let bHit = 0, dHit = 0, tot = 0;
     for (let y = 14; y < 86; y += 2) {
@@ -565,12 +588,12 @@ function cubic1D(p0, p1, p2, p3, t) {
     return p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
 }
 
-function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refRows) {
+function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refRows, maxW = 260, minBrightOverride = null) {
     // 副卡：卡片里「一条窄墨迹带」，且该行底色与卡片主体差一档（路名/媒体卡不满足）
     // darkInk=true（白天浅色卡）：墨迹是「比行底色暗」的箭头，玻璃条底色比卡身暗一档
     // darkInk=false（夜间深色卡）：墨迹是「比行底色亮」的箭头，玻璃条底色比卡身亮一档
     const BR = (o) => (frame[o] + frame[o + 1] + frame[o + 2]) / 3;
-    const minBright = useBandCheck ? 110 : 58;
+    const minBright = minBrightOverride != null ? minBrightOverride : (useBandCheck ? 110 : 58);
     const isBright = (r, g, b) => Math.min(r, g, b) > minBright && Math.max(r, g, b) - Math.min(r, g, b) < 70;
     const W = FRAME_WIDTH;
     const rowMedAt = (y) => {
@@ -637,7 +660,7 @@ function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refR
     let pick = null;
     for (let i = 0; i < bands.length; i++) {
         const b = bands[i];
-        if ((b.x1 - b.x0) > 260) continue;
+        if ((b.x1 - b.x0) > maxW) continue;
         if (minTop != null && b.top < minTop) continue;
         if (useBandCheck) {
             let bgsLen = 0;
@@ -679,7 +702,8 @@ function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refR
         if (y < ty0) ty0 = y; if (y > ty1) ty1 = y;
     }
     if (tx1 <= tx0 || ty1 <= ty0) return pick;
-    if ((tx1 - tx0) > 230) return pick;
+    const tightenMaxW = maxW > 260 ? maxW : 230;
+    if ((tx1 - tx0) > tightenMaxW) return pick;
     return { top: ty0, bottom: ty1, x0: tx0, x1: tx1 };
 }
 
@@ -726,6 +750,206 @@ function arrowTopY(frame, card) {
     return -1;
 }
 
+// V35：自动判别 CarPlay 布局档位——iOS 26 紧凑缩放 Dock 边界在 x≈114..125（竖向边缘能量 ≥8500）；
+// ≤iOS 18（或关闭智能显示缩放）经典缩放 Dock 宽至 x≈133..159，同时满足 x=114..125 位于 Dock 内部纯色区（<5000）
+// 且 x=130..162 存在真实的经典 Dock 右边界（≥8000），避免把无 Dock 的合成测试帧误路由至经典分支。
+function isClassicZoomLayout(frame) {
+    let maxE26 = 0;
+    for (let x = 114; x < 126; x++) {
+        let e = 0;
+        for (let y = 80; y < 640; y += 4) {
+            const o1 = (y * FRAME_WIDTH + x - 2) * 4;
+            const o2 = (y * FRAME_WIDTH + x + 2) * 4;
+            e += Math.abs(frame[o1] - frame[o2]) + Math.abs(frame[o1 + 1] - frame[o2 + 1]) +
+                Math.abs(frame[o1 + 2] - frame[o2 + 2]);
+        }
+        if (e > maxE26) maxE26 = e;
+        if (maxE26 >= 5000) return false;
+    }
+    let maxE18 = 0;
+    for (let x = 130; x < 163; x += 2) {
+        let e = 0;
+        for (let y = 80; y < 640; y += 4) {
+            const o1 = (y * FRAME_WIDTH + x - 2) * 4;
+            const o2 = (y * FRAME_WIDTH + x + 2) * 4;
+            e += Math.abs(frame[o1] - frame[o2]) + Math.abs(frame[o1 + 1] - frame[o2 + 1]) +
+                Math.abs(frame[o1 + 2] - frame[o2 + 2]);
+        }
+        if (e > maxE18) maxE18 = e;
+        if (maxE18 >= 8000) return true;
+    }
+    return false;
+}
+
+function classicIsQuickDestTile(frame) {
+    // 经典缩放分屏右侧未导航常用地点双圆标卡：高德（左橙+右蓝）或百度（左蓝+右蓝，如「未设置家 / 未设置公司」）
+    const isOrange = (r, g, b) => r > 185 && g > 75 && g < 185 && b < 95 && (r - b) > 105;
+    const isBlue = (r, g, b) => b > 175 && r < 110 && g > 65 && (b - r) > 80;
+    const leftOrange = sample(frame, 1290, 56, 130, 100, isOrange) > 0.06;
+    const leftBlue = sample(frame, 1290, 56, 130, 100, isBlue) > 0.06;
+    const rightBlue = sample(frame, 1580, 56, 130, 100, isBlue) > 0.06;
+    return (leftOrange || leftBlue) && rightBlue;
+}
+
+function classicSplitPanelVisible(frame) {
+    // 经典缩放分屏：右侧独立面板从 x≈1152 开始（左图结束于 x≈1136），右侧卡片边缘在 x≈1892（外侧为壁纸留白），
+    // 双竖边同时存在即可 100% 与全屏铺满地图区分，不受中间卡片高度或图标颜色影响
+    let vEdges = 0, rEdges = 0;
+    for (const y of [60, 120, 180, 240, 300, 440, 540, 620]) {
+        if (pixelDifference(frame, (y * FRAME_WIDTH + 1136) * 4, (y * FRAME_WIDTH + 1158) * 4) > 24) vEdges++;
+        if (pixelDifference(frame, (y * FRAME_WIDTH + 1882) * 4, (y * FRAME_WIDTH + 1906) * 4) > 20) rEdges++;
+    }
+    return vEdges >= 6 && rEdges >= 5;
+}
+
+function classicMainTurnVisible(frame, card) {
+    const { x, y, width, height, darkInk } = card;
+    const backPred = darkInk ? lightBacking : amapTurnBacking;
+    const inkPred = darkInk ? darkGlyph : bright;
+    if (darkInk) {
+        // 浅色主卡必须存在清晰的右侧卡片边框（防止白天 3D 巡航亮白天空+黑沥青路面误判为浅色主卡，如 FCC9B19E）
+        let rEdge = 0;
+        for (let i = 0; i < 6; i++) {
+            const py = y + 22 + i * 24;
+            if (pixelDifference(frame, (py * FRAME_WIDTH + x + width - 4) * 4,
+                (py * FRAME_WIDTH + x + width + 10) * 4) > 22) rEdge++;
+        }
+        if (rEdge < 4) return false;
+    }
+    // 同时校验整卡底板覆盖率（防止左深灰巡航条+右亮白天空拼凑成浅色卡，如 case-063）与右侧纯净底板（拦截窄巡航条）
+    return sample(frame, x + 16, y + 12, width - 32, height - 24, backPred, 4) > 0.58 &&
+        sample(frame, x + width - 148, y + 18, 124, 132, backPred) > 0.72 &&
+        sample(frame, x + 22, y + 20, 110, 92, inkPred) > 0.05 &&
+        sample(frame, x + 22, y + 114, 340, 52, inkPred) > 0.03;
+}
+
+function classicMainEtaCard(frame, regular, light) {
+    const isLight = sample(frame, 630, 610, 140, 74, etaLightBacking) > 0.78;
+    const inkPred = isLight ? darkGlyph : bright;
+    if (!isLight && sample(frame, 630, 610, 140, 74, lightBacking) > 0.78) return null;
+    // 经典全屏 ETA 三列（到达 / 分钟 / 公里）各自均须有有效字形
+    const c1 = sample(frame, 185, 612, 160, 82, inkPred);
+    const c2 = sample(frame, 405, 612, 110, 82, inkPred);
+    const c3 = sample(frame, 555, 612, 175, 82, inkPred);
+    const maxR = isLight ? 0.45 : 0.60;
+    if (c1 > 0.045 && c1 < maxR && c2 > 0.025 && c2 < maxR && c3 > 0.030 && c3 < maxR) {
+        return isLight ? light : regular;
+    }
+    return null;
+}
+
+function classicDashboardEtaCard(frame, regular, light) {
+    const isLight = sample(frame, 950, 608, 140, 40, etaLightBacking) > 0.78;
+    const inkPred = isLight ? darkGlyph : bright;
+    if (!isLight && sample(frame, 950, 608, 140, 40, lightBacking) > 0.78) return null;
+    const regions = [[360, 606, 220, 46, 0.035], [585, 606, 150, 46, 0.025], [740, 606, 210, 46, 0.028]];
+    const ok = regions.every(([rx, ry, rw, rh, minR]) => {
+        const ratio = sample(frame, rx, ry, rw, rh, inkPred);
+        return ratio > minR && (!isLight || ratio < 0.45);
+    });
+    return ok ? (isLight ? light : regular) : null;
+}
+
+function findClassicCards(frame) {
+    const result = { turn: null, eta: null };
+    classicDashboardTurn.y = classicDashboardTurn.baseY;
+    classicDashboardTurnLight.y = classicDashboardTurnLight.baseY;
+
+    if (classicSplitPanelVisible(frame) && !classicMainTurnVisible(frame, classicMainTurn)) {
+        if (classicIsQuickDestTile(frame)) return result;
+        const lightCard = sample(frame, 1680, 60, 140, 80, lightBacking) > 0.72;
+        if (lightCard) {
+            if (sample(frame, 1175, 58, 100, 100, darkGlyph) > 0.05 &&
+                sample(frame, 1285, 68, 260, 88, darkGlyph) > 0.035 &&
+                sample(frame, 1175, 160, 360, 62, darkGlyph) > 0.03) {
+                result.turn = classicDashboardTurnLight;
+            }
+        } else {
+            if (sample(frame, 1175, 58, 100, 100, bright) > 0.05 &&
+                sample(frame, 1285, 68, 260, 88, bright) > 0.03 &&
+                sample(frame, 1175, 160, 360, 62, bright) > 0.025) {
+                result.turn = classicDashboardTurn;
+            }
+        }
+        if (result.turn) {
+            const top = arrowTopY(frame, result.turn);
+            if (top >= 0) result.turn.y = Math.max(0, top - result.turn.rows[0][0] - 10);
+            const subTop = result.turn.y + 80;
+            let sub = findSubArrow(frame, 1300, 1740, subTop, 365, subTop, true, result.turn.darkInk,
+                [result.turn.y + result.turn.rows[1][0], result.turn.y + result.turn.rows[1][1]]);
+            if (sub) {
+                const cx = result.turn.x + result.turn.width / 2;
+                const sc = (sub.x0 + sub.x1) / 2;
+                if (Math.abs(sc - cx) > 105) sub = null;
+            }
+            if (sub) {
+                const padS = (sub.x1 - sub.x0) <= 45 ? 14 : 52;
+                const sx = Math.max(0, sub.x0 - padS);
+                const sy = Math.max(0, sub.top - 10);
+                const sw = Math.min(FRAME_WIDTH - sx, (sub.x1 - sub.x0) + padS * 2);
+                const sh = Math.min(FRAME_HEIGHT - sy, Math.min((sub.bottom - sub.top) + 20, 66));
+                subTurnCardSplit.band = { x: sub.x0, y: sub.top, w: (sub.x1 - sub.x0 + 1), h: (sub.bottom - sub.top + 1) };
+                subTurnCardSplit.darkInk = !!result.turn.darkInk;
+                subTurnCardSplit.x = sx; subTurnCardSplit.y = sy;
+                subTurnCardSplit.width = sw; subTurnCardSplit.height = sh;
+                result.subturn = subTurnCardSplit;
+            }
+            result.eta = classicDashboardEtaCard(frame, classicDashboardEta, classicDashboardEtaLight);
+        }
+        return result;
+    }
+
+    // 经典缩放全屏模式：先检测常规态（y=24），未命中且顶部存在贯穿宽屏的控制栏底边（y≈118..136）时再检测下移态（y=156）
+    let topBarEdges = 0;
+    for (let x = 220; x <= 1720; x += 150) {
+        if (pixelDifference(frame, (118 * FRAME_WIDTH + x) * 4, (136 * FRAME_WIDTH + x) * 4) > 20) topBarEdges++;
+    }
+    const hasTopBar = topBarEdges >= 6;
+    if (classicMainTurnVisible(frame, classicMainTurn)) {
+        result.turn = classicMainTurn;
+    } else if (classicMainTurnVisible(frame, classicMainTurnLight)) {
+        result.turn = classicMainTurnLight;
+    } else if (hasTopBar && classicMainTurnVisible(frame, classicMainTurnWithControls)) {
+        result.turn = classicMainTurnWithControls;
+    } else if (hasTopBar && classicMainTurnVisible(frame, classicMainTurnLightWithControls)) {
+        result.turn = classicMainTurnLightWithControls;
+    }
+
+    if (result.turn) {
+        result.eta = classicMainEtaCard(frame, classicMainEta, classicMainEtaLight);
+        const fullDark = !!result.turn.darkInk;
+        const subStart = result.turn.y + result.turn.height + 2;
+        const subEnd = Math.min(FRAME_HEIGHT - 1, subStart + 92);
+        const classicDarkSubBg = (r, g, b) => amapTurnBacking(r, g, b) ||
+            (Math.max(r, g, b) <= 90 && Math.max(r, g, b) - Math.min(r, g, b) <= 18);
+        const hasSubBacking = subStart + 72 < FRAME_HEIGHT &&
+            sample(frame, result.turn.x + 28, subStart + 14, result.turn.width - 56, 56,
+                fullDark ? lightBacking : classicDarkSubBg) > 0.62;
+        if (hasSubBacking) {
+            const cand = findSubArrow(frame, result.turn.x + 60, result.turn.x + result.turn.width - 60,
+                subStart, subEnd, null, false, fullDark, null, 360, 95);
+            if (cand) {
+                const ch = cand.bottom - cand.top + 1;
+                const cx = (cand.x0 + cand.x1) / 2;
+                const cardCx = result.turn.x + result.turn.width / 2;
+                if (ch >= 24 && Math.abs(cx - cardCx) <= 85) {
+                    const padF = (cand.x1 - cand.x0) <= 45 ? 14 : 52;
+                    const sx = Math.max(0, cand.x0 - padF);
+                    const sy = Math.max(0, cand.top - 10);
+                    const sw = Math.min(FRAME_WIDTH - sx, (cand.x1 - cand.x0) + padF * 2);
+                    const sh = Math.min(FRAME_HEIGHT - sy, Math.min((cand.bottom - cand.top) + 20, 66));
+                    subTurnCardFull.band = { x: cand.x0, y: cand.top, w: (cand.x1 - cand.x0 + 1), h: (cand.bottom - cand.top + 1) };
+                    subTurnCardFull.darkInk = fullDark;
+                    subTurnCardFull.x = sx; subTurnCardFull.y = sy;
+                    subTurnCardFull.width = sw; subTurnCardFull.height = sh;
+                    result.subturn = subTurnCardFull;
+                }
+            }
+        }
+    }
+    return result;
+}
+
 function findCards(frame) {
     const result = { turn: null, eta: null };
     if (frame.length !== FRAME_BYTES) return result;
@@ -734,6 +958,7 @@ function findCards(frame) {
     dashboardTurnLight.y = dashboardTurnLight.baseY;
     dashboardTurnLightCompact.y = dashboardTurnLightCompact.baseY;
     dashboardTurnCompact.y = dashboardTurnCompact.baseY;
+    if (isClassicZoomLayout(frame)) return findClassicCards(frame);
     // 先判高德原蓝标（保持存量 44 例路由零变动），再兜底兼容百度/通用 CarPlay 分屏与全屏（不再依赖蓝标碰运气）
     const amapSplit = hasMapMark(frame, 151, 569, 38, 36);
     const amapFull = !amapSplit && hasMapMark(frame, 686, 663, 29, 34);
@@ -1143,12 +1368,16 @@ function etaPixelInk(frame, region, col, row, width, height, boldBoost) {
     }
     // 全屏第二行（如「7 分钟」「1.3 公里」）原图字重为 Regular（比第一行和分屏标杆 case-003 偏细）：
     // 用亚像素柔化加粗（水平略强、垂直保守，避免「里/钟」横向空隙粘连）统一整条 ETA 笔画粗细
-    if (boldBoost) {
+    if (boldBoost === true) {
         const hNbr = Math.max(etaInk(frame, region, x - 0.46, y), etaInk(frame, region, x + 0.46, y));
         const vNbr = Math.max(etaInk(frame, region, x, y - 0.24), etaInk(frame, region, x, y + 0.24));
         const nbr = Math.max(hNbr, vNbr * 0.86);
         const mixed = Math.max(base, base * 0.42 + nbr * 0.68);
         return Math.min(1, Math.pow(mixed, 0.84));
+    }
+    // V37：经典缩放全屏三列 ETA 顶行数字原图为粗体 Bold，轻度收细抗锯齿边缘以对齐分屏 Regular/Medium 字重
+    if (boldBoost === -1) {
+        return Math.pow(base, 1.35);
     }
     return base;
 }
@@ -1451,9 +1680,10 @@ function renderSubTurn(frame, card, daylight, out) {
         scratchSubRowBg[i] = Math.abs(med - bgLevel) <= 22 ? med : bgLevel;
     }
 
-    // 实测门限：白天黑字 noiseFloor=11（保留 rel=15..18 未激活灰箭头）；全屏极暗底 noiseFloor=44（彻底清振铃）；分屏深底 26
-    const noiseFloor = dark ? 11 : (bgLevel < 40 ? 44 : 26);
-    const midEdge = dark ? 21 : (noiseFloor + 18);
+    // 实测门限：白天黑字 noiseFloor=11（保留 rel=15..18 未激活灰箭头）；全屏极暗底 noiseFloor=44（彻底清振铃）；
+    // 分屏亮灰/绿灰玻璃底(bgLevel>=75，如百度分屏 case-066 未激活灰箭头 rel≈37)降门限至 14/28 完整保留灰箭头；其余深底 26/44
+    const noiseFloor = dark ? 11 : (bgLevel < 40 ? 44 : (bgLevel >= 75 ? 14 : 26));
+    const midEdge = dark ? 21 : (bgLevel >= 75 ? (noiseFloor + 14) : (noiseFloor + 18));
     const strongLo = dark ? 52 : (noiseFloor + 58);
     const strongHi = dark ? 132 : Math.max(strongLo + 45, 200 - bgLevel);
     const grayAlpha = dark ? 0.38 : 0.46;
@@ -1862,25 +2092,46 @@ function renderEta(frame, card, daylight, target, out) {
     const style = appearance.eta;
     const textColor = daylight ? dayText : nightText;
     const rows = card.rows || [[4, card.height - 4]];
-    let regions = rows.map(range => textRegion(frame, card, range));
-    if (regions.some(r => !r)) return null;
+    let regions;
+    let isThreeCol = false;
+    if (card.threeColEta && rows.length >= 2) {
+        // V35：经典缩放全屏两行三列 ETA（上行数值、下行单位）按列配对成「10:55 到达 | 7 分钟 | 2.2 公里」
+        const colDefs = [
+            { x: card.x, width: 216 },
+            { x: card.x + 216, width: 150 },
+            { x: card.x + 366, width: card.width - 366 }
+        ];
+        regions = [];
+        for (let ci = 0; ci < colDefs.length; ci++) {
+            const subCard = Object.assign({}, card, { x: colDefs[ci].x, width: colDefs[ci].width });
+            const topR = textRegion(frame, subCard, rows[0]);
+            const botR = textRegion(frame, subCard, rows[1]);
+            if (topR) regions.push(topR);
+            if (botR) regions.push(botR);
+        }
+        if (regions.length < 4) return null;
+        isThreeCol = (regions.length === 6);
+    } else {
+        regions = rows.map(range => textRegion(frame, card, range));
+        if (regions.some(r => !r)) return null;
+    }
     let didSplit = false;
-    if (card.source === 'main' && regions.length >= 2) {
+    if (!isThreeCol && card.source === 'main' && regions.length >= 2) {
         // 只切第二行（含「·」），第一行「XX:XX 到达」整体保留，避免冒号被误切
         const split = splitOffDots(frame, regions[1], card.darkInk);
         didSplit = split.length > 1;
         regions = [regions[0]].concat(split);
     }
     // 全量用例（分屏白天/夜间、车机白天、全屏）统一扣除局部基底收紧到精确 ±2px 纯字形框
-    regions = regions.map((r, idx) => tightenEtaRegion(frame, r, card.source === 'main' && idx >= 1));
+    regions = regions.map((r, idx) => tightenEtaRegion(frame, r, !isThreeCol && card.source === 'main' && idx >= 1));
     // 全屏第二行拆出的左右两段来自同一行同字号：共享统一上下边界，确保基线与字号完全一致
-    if (card.source === 'main' && regions.length >= 3) {
+    if (!isThreeCol && card.source === 'main' && regions.length >= 3) {
         const minY = Math.min(regions[1].y, regions[2].y);
         const maxBot = Math.max(regions[1].y + regions[1].h, regions[2].y + regions[2].h);
         regions[1] = Object.assign({}, regions[1], { y: minY, h: maxBot - minY });
         regions[2] = Object.assign({}, regions[2], { y: minY, h: maxBot - minY });
     }
-    if (!didSplit && regions.length > 1) regions[1].separator = etaSeparator(frame, regions[1]);
+    if (!isThreeCol && !didSplit && regions.length > 1) regions[1].separator = etaSeparator(frame, regions[1]);
     // 全场景统一采用自适应基底 + 按段峰值亮度归一化（高德峰值>=224 保持原标杆，百度偏淡灰字自动拉实到饱满纯白）
     for (let idx = 0; idx < regions.length; idx++) {
         const region = regions[idx];
@@ -1907,27 +2158,41 @@ function renderEta(frame, card, daylight, target, out) {
     // 全量 29 帧统一按纯字形高度对齐 case-003 标杆（纯字高 23.2px → 视觉高 25px，总宽 ~348px，三板块间隔 27px）
     // 超宽三段（如百度带空格文案）自动微收段间距并轻度等比收窄，保持两侧留白 >= 102px 与高德协调一致
     const TARGET_PURE_H = 23.2;
-    const baseScales = regions.map(r => TARGET_PURE_H / Math.max(8, r.h - 4));
+    let baseScales;
+    if (isThreeCol) {
+        // V37：两行三列 ETA 数值块（0/2/4）与单位块（1/3/5）拉齐等高（对齐 case-066 / case-070 分屏单行视觉高度），
+        // 并配合数值轻度收细 + 单位亚像素柔化加粗，统一整条 ETA 的字号与笔画粗细
+        const numPureH = Math.max(10, regions[0].h - 4, regions[2].h - 4, regions[4].h - 4);
+        const unitPureH = Math.max(10, regions[1].h - 4, regions[3].h - 4, regions[5].h - 4);
+        const numScale = (TARGET_PURE_H * 0.89) / numPureH;
+        const unitScale = (TARGET_PURE_H * 0.89) / unitPureH;
+        baseScales = regions.map((_, idx) => (idx % 2 === 0 ? numScale : unitScale));
+    } else {
+        baseScales = regions.map(r => TARGET_PURE_H / Math.max(8, r.h - 4));
+    }
     const textWidth = regions.reduce((total, r, idx) => total + r.w * baseScales[idx], 0);
     const nGaps = Math.max(1, regions.length - 1);
-    const gap = regions.length > 1
+    const gap = isThreeCol ? 20 : (regions.length > 1
         ? Math.max(18, Math.min(27, Math.floor((358 - textWidth) / nGaps)))
-        : 27;
-    const maxSpan = Math.min(style.width - style.inset * 2, 366);
-    const fit = Math.min(1, (maxSpan - gap * (regions.length - 1)) / textWidth);
+        : 27);
+    const pairGap = 4;
+    const totalGap = isThreeCol ? (pairGap * 3 + gap * 2) : (gap * (regions.length - 1));
+    const maxSpan = Math.min(style.width - style.inset * 2, isThreeCol ? 344 : 366);
+    const fit = Math.min(1, (maxSpan - totalGap) / textWidth);
     const textHeight = Math.round(TARGET_PURE_H * fit);
     const plateHeight = target === 'panel' ? Math.max(etaMinHeight, Math.min(style.height, textHeight + 15)) : etaMinHeight;
     const bgEta = etaBackgrounds[Number(daylight)].get(plateHeight);
     const pixels = out || Buffer.from(bgEta);
     if (out) bgEta.copy(pixels);
     const widths = regions.map((r, idx) => Math.round(r.w * baseScales[idx] * fit));
-    let x = Math.floor((style.width - widths.reduce((sum, w) => sum + w, 0) - gap * (regions.length - 1)) / 2);
+    let x = Math.floor((style.width - widths.reduce((sum, w) => sum + w, 0) - totalGap) / 2);
     regions.forEach((r, i) => {
         const scale = baseScales[i] * fit;
         const drawnH = Math.round(r.h * scale);
         const y = style.height - plateHeight + Math.floor((plateHeight - drawnH) / 2);
-        paint(pixels, style, frame, r, x, y, scale, false, true, textColor, card.source === 'main' && i >= 1);
-        x += widths[i] + gap;
+        const weightMode = isThreeCol ? (i % 2 === 1 ? true : -1) : (card.source === 'main' && i >= 1);
+        paint(pixels, style, frame, r, x, y, scale, false, true, textColor, weightMode);
+        x += widths[i] + (isThreeCol ? (i % 2 === 0 ? pairGap : gap) : gap);
     });
     return pixels;
 }
