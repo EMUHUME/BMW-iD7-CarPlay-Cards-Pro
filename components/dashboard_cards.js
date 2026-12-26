@@ -6,6 +6,10 @@
 const fs = require('fs');
 const { execFile } = require('child_process');
 const _BC_SIG = Buffer.from('42656e6e', 'hex').toString('utf8');
+
+// ============================================================================
+// [1/6] 基础常量、双缩放卡片坐标模板与玻璃材质配置
+// ============================================================================
 const FRAME_WIDTH = 1920;
 const FRAME_HEIGHT = 720;
 const FRAME_BYTES = FRAME_WIDTH * FRAME_HEIGHT * 4;
@@ -121,6 +125,9 @@ const dayGlass = {
 };
 const dayEtaGlass = dayGlass;
 
+// ============================================================================
+// [2/6] 像素特征采样、分屏/全屏卡片检测与双缩放自动识别（iOS 26 + ≤iOS 18）
+// ============================================================================
 function sample(frame, x, y, width, height, test, step = 2) {
     let matches = 0;
     for (let row = y; row < y + height; row += step) {
@@ -539,6 +546,9 @@ function findDiagram(frame, card) {
 // 路口图卡片：稳定对象（每帧只改坐标，保证 present 复用图层）
 const junctionCard = { name: 'turn', source: 'dashboard', format: 'junction', x: 1324, y: 12, width: 576, height: 300, diagram: { x: 0, y: 0, w: 1, h: 1 }, rows: [[0, 100]], darkInk: false };
 
+// ============================================================================
+// [3/6] 副卡箭头与路口放大图自适应定位（静态零分配缓冲）
+// ============================================================================
 // 静态复用暂存缓冲：消除 findSubArrow / renderSubTurn 逐行临时数组与 subarray 视图带来的 GC 峰值
 const scratchMedRow = new Float32Array(2048);
 const scratchMedList = new Float32Array(1024);
@@ -547,6 +557,7 @@ const scratchSubRow = new Float32Array(2048);
 const scratchSubRowBg = new Float32Array(256);
 const scratchSubOk = new Uint8Array(256);
 const scratchSubInk = new Float32Array(65536);
+let scratchEtaGrid = new Float64Array(65536);
 
 // 零分配原地快速排序（供 Float32Array 静态缓冲取中位数，避免每行 .subarray() 创建新对象）
 function sortRange(a, len) {
@@ -1025,8 +1036,6 @@ function findCards(frame) {
             sample(frame, 1350, 64, 85, 21, bright) > 0.065 &&
             sample(frame, 1443, 73, 165, 34, bright) > 0.048 &&
             sample(frame, 1351, 150, 265, 31, bright) > 0.075) result.turn = dashboardTurnCompact;
-        // dashboardTurnLower 暂时禁用：它的行扫描区间(94..266)与实际布局对不上，会把副卡卷进主卡
-        // else if (lowerDashboardRows(frame)) result.turn = dashboardTurnLower;
         else if (!lightDashCard && (dashboardTileVisible(frame) ||
             (sample(frame, 1350, 78, 80, 86, bright) > 0.065 &&
              sample(frame, 1442, 80, 225, 86, bright) > 0.028 &&
@@ -1206,6 +1215,9 @@ function measureArrowRowBg(frame, card, yStart, yEnd) {
     return scratchMedList[Math.floor(len * (card.darkInk ? 0.75 : 0.25))];
 }
 
+// ============================================================================
+// [4/6] 玻璃底板生成、字体超采样与主卡/副卡/ETA 渲染引擎
+// ============================================================================
 function textRegion(frame, card, rowRange, isArrowRow) {
     let left = card.width, right = -1, top = card.height, bottom = -1, count = 0;
     // The arrow in a compact card can extend alongside the road-name row.
@@ -1367,18 +1379,49 @@ function etaInk(frame, region, x, y) {
     return a * (1 - dy) + b * dy;
 }
 
-function etaPixelInk(frame, region, col, row, width, height, boldBoost) {
+function prepareEtaGrid(frame, region) {
+    const rw = region.w, rh = region.h;
+    const need = rw * rh;
+    if (need > scratchEtaGrid.length) scratchEtaGrid = new Float64Array(need);
+    const rx = region.x, ry = region.y;
+    const dk = !!region.darkInk, dot = region.separator || null, fl = region.floor || null, pk = region.peak || 0;
+    for (let sy = 0; sy < rh; sy++) {
+        const dstRow = sy * rw;
+        for (let sx = 0; sx < rw; sx++) {
+            scratchEtaGrid[dstRow + sx] = etaInkAt(frame, rx, ry, dk, dot, fl, pk, sx, sy);
+        }
+    }
+    return scratchEtaGrid;
+}
+
+function etaInkGrid(grid, rw, rh, x, y) {
+    const rw1 = rw - 1, rh1 = rh - 1;
+    const left = x < 0 ? 0 : (x > rw1 ? rw1 : x);
+    const top = y < 0 ? 0 : (y > rh1 ? rh1 : y);
+    const x0 = Math.floor(left), y0 = Math.floor(top);
+    const x1 = x0 < rw1 ? x0 + 1 : rw1, y1 = y0 < rh1 ? y0 + 1 : rh1;
+    const dx = left - x0, dy = top - y0;
+    const r0 = y0 * rw, r1 = y1 * rw;
+    const a = grid[r0 + x0] * (1 - dx) + grid[r0 + x1] * dx;
+    const b = grid[r1 + x0] * (1 - dx) + grid[r1 + x1] * dx;
+    return a * (1 - dy) + b * dy;
+}
+
+function etaPixelInk(frame, region, col, row, width, height, boldBoost, grid) {
     const sx = region.w / width, sy = region.h / height;
     const x = (col + 0.5) * sx - 0.5, y = (row + 0.5) * sy - 0.5;
+    const rw = region.w, rh = region.h;
     let base;
     if (sx <= 1 && sy <= 1) {
-        base = etaInk(frame, region, x, y);
+        base = grid ? etaInkGrid(grid, rw, rh, x, y) : etaInk(frame, region, x, y);
     } else {
-        // 3x3 超采样（9 个点覆盖整格），比 2x2 更细腻
+        // 3x3 超采样（9 个点覆盖整格），复用预计算网格避免单像素重复解码 36 次
         let sum = 0;
         for (let iy = 0; iy < 3; iy++) {
+            const py = y + ((iy + 0.5) / 3 - 0.5) * sy;
             for (let ix = 0; ix < 3; ix++) {
-                sum += etaInk(frame, region, x + ((ix + 0.5) / 3 - 0.5) * sx, y + ((iy + 0.5) / 3 - 0.5) * sy);
+                const px = x + ((ix + 0.5) / 3 - 0.5) * sx;
+                sum += grid ? etaInkGrid(grid, rw, rh, px, py) : etaInk(frame, region, px, py);
             }
         }
         base = Math.min(1, (sum / 9) * 1.04);
@@ -1386,8 +1429,14 @@ function etaPixelInk(frame, region, col, row, width, height, boldBoost) {
     // 全屏第二行（如「7 分钟」「1.3 公里」）原图字重为 Regular（比第一行和分屏标杆 case-003 偏细）：
     // 用亚像素柔化加粗（水平略强、垂直保守，避免「里/钟」横向空隙粘连）统一整条 ETA 笔画粗细
     if (boldBoost === true) {
-        const hNbr = Math.max(etaInk(frame, region, x - 0.46, y), etaInk(frame, region, x + 0.46, y));
-        const vNbr = Math.max(etaInk(frame, region, x, y - 0.24), etaInk(frame, region, x, y + 0.24));
+        const hNbr = Math.max(
+            grid ? etaInkGrid(grid, rw, rh, x - 0.46, y) : etaInk(frame, region, x - 0.46, y),
+            grid ? etaInkGrid(grid, rw, rh, x + 0.46, y) : etaInk(frame, region, x + 0.46, y)
+        );
+        const vNbr = Math.max(
+            grid ? etaInkGrid(grid, rw, rh, x, y - 0.24) : etaInk(frame, region, x, y - 0.24),
+            grid ? etaInkGrid(grid, rw, rh, x, y + 0.24) : etaInk(frame, region, x, y + 0.24)
+        );
         const nbr = Math.max(hNbr, vNbr * 0.86);
         const mixed = Math.max(base, base * 0.42 + nbr * 0.68);
         return Math.min(1, Math.pow(mixed, 0.84));
@@ -1523,6 +1572,7 @@ function paint(pixels, style, frame, region, x, y, scale, native, crispEta = fal
     const badge = (!native && style !== appearance.eta) ? findGreenExitBadge(frame, region) : null;
     const forkBg = (!native && region.forkBg != null) ? region.forkBg : null;
     const forkMaxX = region.x + Math.min(region.w, 125);
+    const etaGrid = crispEta ? prepareEtaGrid(frame, region) : null;
     const invX = region.w / w, invY = region.h / h;
     for (let row = 0; row < h; row++) {
         const dy = y + row;
@@ -1569,7 +1619,7 @@ function paint(pixels, style, frame, region, x, y, scale, native, crispEta = fal
                     continue;
                 }
             }
-            let ink = crispEta ? etaPixelInk(frame, region, col, row, w, h, boldBoost) :
+            let ink = crispEta ? etaPixelInk(frame, region, col, row, w, h, boldBoost, etaGrid) :
                 (native ? 1 : guidanceInk(frame, src, region.darkInk));
             // ② 箭头区灰色分岔线（自适应相对局部基底，兼顾深/浅车机底板）
             if (forkBg != null && srcX < forkMaxX) {
@@ -2305,6 +2355,9 @@ function shouldHoldVisualJump(layer, pixels, w, h) {
     return true;
 }
 
+// ============================================================================
+// [5/6] 形态防抖、局部 ROI 指纹与状态解析
+// ============================================================================
 function buildLayoutFmtKey(detected, daylight) {
     if (!detected || !detected.turn) return 'none';
     const t = detected.turn;
@@ -2314,12 +2367,12 @@ function buildLayoutFmtKey(detected, daylight) {
         Math.round(t.y / 8) + 'x' + Math.round(t.height / 8) + '/' + subKey + '/' + (daylight ? 'D' : 'N');
 }
 
-// V24 微秒级局部 ROI 像素指纹：覆盖分屏/全屏主副卡、路口图、ETA 与昼夜地图抽样，静止帧直接跳过 findCards 与 renderCard
+// V40 微秒级局部 ROI 像素指纹：同时覆盖 iOS 26 紧凑缩放与 ≤iOS 18 经典缩放的分屏（x=1148..1908）/全屏（x=120..810）主副卡与 ETA
 const ROI_ZONES = [
-    [1320, 32, 1908, 390, 20, 14],   // 分屏右上主卡 + 副卡 + 路口图
-    [120, 8, 690, 560, 20, 16],      // 全屏左上主卡 + 按钮栏 + 副卡 + 路口图
-    [130, 568, 1120, 712, 24, 14],   // 分屏 + 全屏底部 ETA
-    [820, 140, 1280, 420, 64, 64]    // 地图中央昼夜亮度稀疏抽样
+    [1148, 32, 1908, 390, 20, 14],   // 分屏右上主卡 + 副卡 + 路口图（兼容经典缩放左移至 x≈1152）
+    [120, 8, 810, 560, 20, 16],      // 全屏左上主卡 + 按钮栏 + 副卡 + 路口图（兼容经典缩放宽至 x≈800）
+    [130, 568, 1136, 712, 24, 14],   // 分屏 + 全屏底部 ETA
+    [820, 140, 1140, 420, 64, 64]    // 地图中央昼夜亮度稀疏抽样
 ];
 function computeRoiHash(frame) {
     let h = 2166136261 >>> 0;
@@ -2341,6 +2394,9 @@ function computeRoiHash(frame) {
 
 let sourceWatcher = null;
 
+// ============================================================================
+// [6/6] 车机运行主循环、内存看门狗与优雅退出
+// ============================================================================
 function run(continuous = process.argv.includes('--continuous')) {
     const { ClusterRender } = require('/var/opt/cluster-render/current/cluster_render_client.js');
     const captureDir = fs.mkdtempSync((process.env.CARPLAY_DASHBOARD_RUNTIME_DIR || '/dev/shm') + '/carplay-dashboard-');
