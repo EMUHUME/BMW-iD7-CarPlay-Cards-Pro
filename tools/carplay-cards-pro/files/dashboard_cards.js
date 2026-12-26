@@ -265,7 +265,7 @@ function fitDashboardRows(frame, card) {
     const tx1 = Math.min(FRAME_WIDTH - 20, card.x + card.width - 68);
     const [distance, road] = dashboardTextBands(frame, origin + 6, end, inkPred, tx0, tx1);
     if (!distance || !road || road.top - distance.bottom < 9) return rows;
-    const start = Math.min(rows[0][0], Math.max(4, distance.top - origin - 25));
+    const start = Math.min(rows[0][0], Math.max(Math.max(4, 18 - origin), distance.top - origin - 25));
     // V26：若路名行左侧含绿色高速出口标牌（顶部比文字高 ~5px、底部低 ~4px），split 必须避开绿标顶边，防止切出异常横线
     let row2Top = road.top, row2Bot = road.bottom;
     const gx0 = card.x + 10, gx1 = Math.min(card.x + 220, FRAME_WIDTH - 1);
@@ -672,7 +672,18 @@ function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refR
                 sortRange(scratchMedList, bgsLen);
                 bandBg = scratchMedList[Math.floor(bgsLen * 0.5)] || 0;
             }
-            const base2 = (darkInk && refBg != null) ? refBg : bodyBg;
+            let base2 = (darkInk && refBg != null) ? refBg : bodyBg;
+            if (darkInk && b.top - 24 >= ys) {
+                let abLen = 0;
+                for (let ay = b.top - 22; ay <= b.top - 6 && abLen < scratchMedList.length; ay += 4) {
+                    scratchMedList[abLen++] = rowMedAt(ay);
+                }
+                if (abLen) {
+                    sortRange(scratchMedList, abLen);
+                    const abBg = scratchMedList[Math.floor(abLen * 0.75)] || 0;
+                    if (abBg > base2) base2 = abBg;
+                }
+            }
             if (darkInk ? (bandBg > base2 - 12) : (bandBg < base2 + 12)) continue;
         }
         pick = b; break;
@@ -1024,20 +1035,23 @@ function findCards(frame) {
         // 普通卡的 y 跟随实际箭头位置（应对卡片整体下移的布局）
         if (result.turn && result.turn.format !== 'junction' && result.turn.rows) {
             const top = arrowTopY(frame, result.turn);
-            // 往上留 10px 余量：arrowTopY 的阈值会漏掉箭头顶部几像素，贴着切会截断
-            if (top >= 0) result.turn.y = Math.max(0, top - result.turn.rows[0][0] - 10);
+            // 往上留 10px 余量：arrowTopY 的阈值会漏掉箭头顶部几像素，贴着切会截断；
+            // 同时守住分屏卡片真实顶边（y>=12），防止通话等顶部紧凑布局把卡片外左上圆角深色阴影切进主卡（case-074/075）
+            if (top >= 0) result.turn.y = Math.max(12, top - result.turn.rows[0][0] - 10);
         }
-        // 不用「路名底部」当起点：文字带常把副卡箭头当成第二带，会把搜索区推到它下面
-        const subYs = result.turn ? result.turn.y + 60 : 120;
-        // ⚠️ 上限不能用卡片底边：卡片高度不含副卡行，会把箭头下半截截掉
-        // ⚠️ 不能用 card.height 当搜索上限：它只覆盖文字区（实测 220），而副卡可能在 y≈430
-        //    用固定区间 + 「最靠下的窄亮带 + 底色变亮」判据来定位
-        const subTop = result.turn ? result.turn.y + 60 : 100;
-        const sx0 = result.turn ? result.turn.x + 8 : 1400;
-        const sx1 = result.turn ? Math.min(result.turn.x + result.turn.width - 8, 1918) : 1850;
+        // V38：副卡搜索起点必须越过主卡第 1 行距离文字底边（防止通话态卡片顶到 y≈12 时把第 1 行「8.9 公里」误判为副卡）
+        let subTop = result.turn ? result.turn.y + 60 : 100;
+        const subRefRows = (result.turn && result.turn.rows && result.turn.rows[1])
+            ? [result.turn.y + result.turn.rows[1][0], result.turn.y + result.turn.rows[1][1]] : null;
+        if (result.turn && result.turn.format !== 'junction') {
+            const tBands = dashboardTextBands(frame, Math.max(18, result.turn.y + 6),
+                Math.min(result.turn.y + result.turn.height, 266), result.turn.darkInk ? darkGlyph : bright);
+            if (tBands.length && tBands[0].bottom < 165) {
+                subTop = Math.max(subTop, tBands[0].bottom + 6);
+            }
+        }
         let sub = result.turn && result.turn.format !== 'junction'
-            ? findSubArrow(frame, 1500, 1800, subTop, 520, subTop, true, result.turn.darkInk,
-                (result.turn.rows && result.turn.rows[1]) ? [result.turn.y + result.turn.rows[1][0], result.turn.y + result.turn.rows[1][1]] : null) : null;
+            ? findSubArrow(frame, 1500, 1800, subTop, 520, subTop, true, result.turn.darkInk, subRefRows) : null;
         // 副卡必须在卡片水平中心附近（±85，覆盖最右 2/5 激活车道如 case-054，同时拦截左对齐媒体歌词 >150px）
         if (sub) {
             const cx = (result.turn.x + result.turn.width / 2);
@@ -1206,6 +1220,9 @@ function textRegion(frame, card, rowRange, isArrowRow) {
         if (card.source === 'main' && card.format === 'junction' && y < 42) {
             const arc = 42 - y;
             inset = Math.max(inset, Math.ceil(48 - Math.sqrt(42 * 42 - arc * arc)));
+        } else if (card.source === 'dashboard' && card.darkInk && (card.y + y) < 36) {
+            // 避开分屏浅色卡片左上圆角外缘深色壁纸（如通话态卡片顶到 y≈12 的 case-074/075）
+            inset = Math.max(inset, 34);
         }
         const xEnd = Math.min(card.width - 8, FRAME_WIDTH - card.x);
         for (let x = inset; x < xEnd; x++) {
@@ -1501,7 +1518,9 @@ function badgeWhiteAt(frame, fx, fy) {
 function paint(pixels, style, frame, region, x, y, scale, native, crispEta = false, textColor = nightText, boldBoost = false) {
     const w = Math.max(1, Math.round(region.w * scale));
     const h = Math.max(1, Math.round(region.h * scale));
-    const badge = !native ? findGreenExitBadge(frame, region) : null;
+    // V39：ETA（style === appearance.eta）不存在高速绿色出口牌，严禁调用 findGreenExitBadge，
+    // 防止白天浅色毛玻璃 ETA 透出大片绿地公园时被误判为绿牌而把 ETA 文字染绿（case-077）
+    const badge = (!native && style !== appearance.eta) ? findGreenExitBadge(frame, region) : null;
     const forkBg = (!native && region.forkBg != null) ? region.forkBg : null;
     const forkMaxX = region.x + Math.min(region.w, 125);
     const invX = region.w / w, invY = region.h / h;
@@ -1637,11 +1656,16 @@ function renderSubTurn(frame, card, daylight, out) {
             const yy = card.band.y + i;
             let rvLen = 0;
             let n = 0;
-            for (let xx = card.band.x; xx < card.band.x + card.band.w && rvLen < scratchSubRow.length; xx++) {
+            for (let xx = card.band.x; xx < card.band.x + card.band.w; xx++) {
                 const oo = (yy * FRAME_WIDTH + xx) * 4;
                 const v = (frame[oo] + frame[oo + 1] + frame[oo + 2]) / 3;
-                scratchSubRow[rvLen++] = v;
                 if (isCoarseInk(v)) n++;
+            }
+            // V39：行背景估算覆盖带左右留白的整段 rx0..rx0+rw，避免窄 band 内并排宽翼箭头（如 ↱ ↱，case-076）
+            // 占满 >80% 宽度导致 80% 分位数落入黑色箭头内部、把箭头上半截误判成杂线而腰斩
+            for (let xx = rx0; xx < rx0 + rw && rvLen < scratchSubRow.length; xx += 2) {
+                const oo = (yy * FRAME_WIDTH + xx) * 4;
+                scratchSubRow[rvLen++] = (frame[oo] + frame[oo + 1] + frame[oo + 2]) / 3;
             }
             sortRange(scratchSubRow, rvLen);
             const rb = rvLen ? scratchSubRow[Math.floor(rvLen * (dark ? 0.80 : 0.15))] : bgLevel;
