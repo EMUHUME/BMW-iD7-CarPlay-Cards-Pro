@@ -557,6 +557,7 @@ const scratchSubRow = new Float32Array(2048);
 const scratchSubRowBg = new Float32Array(256);
 const scratchSubOk = new Uint8Array(256);
 const scratchSubInk = new Float32Array(65536);
+const scratchDipRing = new Uint8Array(12);
 let scratchEtaGrid = new Float64Array(65536);
 
 // 零分配原地快速排序（供 Float32Array 静态缓冲取中位数，避免每行 .subarray() 创建新对象）
@@ -607,15 +608,33 @@ function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refR
     const minBright = minBrightOverride != null ? minBrightOverride : (useBandCheck ? 110 : 58);
     const isBright = (r, g, b) => Math.min(r, g, b) > minBright && Math.max(r, g, b) - Math.min(r, g, b) < 70;
     const W = FRAME_WIDTH;
+    let lastP35 = 0, lastP50 = 0, lastP80 = 0;
     const rowMedAt = (y) => {
         let len = 0;
         for (let x = xa; x < xb && len < scratchMedRow.length; x += 3) scratchMedRow[len++] = BR((y * W + x) * 4);
-        if (!len) return 0;
+        if (!len) { lastP35 = 0; lastP50 = 0; lastP80 = 0; return 0; }
+        sortRange(scratchMedRow, len);
+        lastP35 = scratchMedRow[Math.floor(len * 0.35)];
+        lastP50 = scratchMedRow[Math.floor(len * 0.5)];
+        lastP80 = scratchMedRow[Math.floor(len * 0.8)];
+        return lastP50;
+    };
+    // 去墨迹真底色采样：剔除亮字/暗字笔画本身，避免媒体卡密集白色中文字（如歌名「眼睛看着枯竭」）把行中位亮度顶高伪装成副卡玻璃条
+    const nonInkMedAt = (y, baseRef) => {
+        let len = 0;
+        for (let x = xa; x < xb && len < scratchMedRow.length; x += 3) {
+            const o = (y * W + x) * 4;
+            const b = frame[o], g = frame[o + 1], r = frame[o + 2];
+            const br = (b + g + r) / 3;
+            const isInk = darkInk ? (br < baseRef - 26) : isBright(b, g, r);
+            if (!isInk) scratchMedRow[len++] = br;
+        }
+        if (len < 10) return rowMedAt(y);
         sortRange(scratchMedRow, len);
         return scratchMedRow[Math.floor(len * 0.5)];
     };
-    // 卡身基准底色：用「路名行」或窗口上半部分当参考，昼夜双极性均在跨越卡片底边暗缝/外部区域时立即停扫
-    // （防止无副卡时越过导航卡底边进入下方媒体卡把歌词误判为副卡，如 case-038/039/040）
+    // 卡身基准底色：用「路名行」或窗口上半部分当参考，昼夜双极性均在跨越卡片底边缝隙/玻璃双高光沿时立即停扫
+    // （防止无副卡时越过导航卡底边进入下方媒体卡把歌名/歌词误判为副卡，如 case-038/039/040/078）
     let refBg = null;
     if (darkInk || useBandCheck) {
         let rrLen = 0;
@@ -628,13 +647,29 @@ function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refR
     }
     const bands = [];
     let cur = null;
-    let off = 0;            // 连续「离开卡片」的行数（跨越导航卡底边暗缝后立即停止，绝不进入媒体卡）
+    // Layer 1A：12 行滑窗离卡检测（抗壁纸局部 1-2px 亮斑打断计数；浅色卡用 p80 防粗黑路名误触发，深色卡用 p35 防亮字干扰）
+    scratchDipRing.fill(0);
+    let dipIdx = 0, dipCount = 0;
+    // Layer 1B：iOS 26 液态玻璃双高光沿卡缝检测（上卡底边高光 → 卡间缝谷 → 下卡顶边高光，即使浅色壁纸透缝也能稳断）
+    let rimState = 0, rimStartY = 0, rimTrough = 999;
     for (let y = ys; y < (ye || 520); y++) {
         const med = (darkInk || useBandCheck) ? rowMedAt(y) : 0;
         if (refBg != null) {
-            const leftCard = darkInk ? (med < refBg - 65 || med > refBg + 55) : (med < refBg - 18);
-            off = leftCard ? off + 1 : 0;
-            if (off >= (darkInk ? 6 : 4)) break;
+            const leftCard = darkInk ? (lastP80 < refBg - 45 || lastP80 > refBg + 55) : (lastP35 < refBg - 13);
+            const flag = leftCard ? 1 : 0;
+            dipCount += flag - scratchDipRing[dipIdx];
+            scratchDipRing[dipIdx] = flag;
+            dipIdx = (dipIdx + 1) % 12;
+            if (dipCount >= 4) break;
+            if (!darkInk && useBandCheck) {
+                if (rimState === 1 && (y - rimStartY) > 28) rimState = 0;
+                if (rimState === 0) {
+                    if (lastP50 >= refBg + 14) { rimState = 1; rimStartY = y; rimTrough = lastP35; }
+                } else {
+                    if (lastP35 < rimTrough) rimTrough = lastP35;
+                    if (lastP50 >= refBg + 14 && rimTrough <= refBg - 6 && (refBg + 14 - rimTrough) >= 20) break;
+                }
+            }
         }
         const lim = med - 14;
         let c = 0, x0 = 9999, x1 = 0;
@@ -674,15 +709,6 @@ function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refR
         if ((b.x1 - b.x0) > maxW) continue;
         if (minTop != null && b.top < minTop) continue;
         if (useBandCheck) {
-            let bgsLen = 0;
-            for (let y = b.top + 2; y <= Math.min(b.bottom - 2, b.top + 50) && bgsLen < scratchMedList.length; y += 2) {
-                scratchMedList[bgsLen++] = rowMedAt(y);
-            }
-            let bandBg = 0;
-            if (bgsLen) {
-                sortRange(scratchMedList, bgsLen);
-                bandBg = scratchMedList[Math.floor(bgsLen * 0.5)] || 0;
-            }
             let base2 = (darkInk && refBg != null) ? refBg : bodyBg;
             if (darkInk && b.top - 24 >= ys) {
                 let abLen = 0;
@@ -695,7 +721,17 @@ function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refR
                     if (abBg > base2) base2 = abBg;
                 }
             }
-            if (darkInk ? (bandBg > base2 - 12) : (bandBg < base2 + 12)) continue;
+            // Layer 2：去墨迹真底色对比校验（全量真副卡深色 >= +20.7 / 浅色 <= -18.7，媒体卡歌名区仅 +9.0）
+            let bgsLen = 0;
+            for (let y = b.top + 2; y <= Math.min(b.bottom - 2, b.top + 50) && bgsLen < scratchMedList.length; y += 2) {
+                scratchMedList[bgsLen++] = nonInkMedAt(y, base2);
+            }
+            let bandBg = 0;
+            if (bgsLen) {
+                sortRange(scratchMedList, bgsLen);
+                bandBg = scratchMedList[Math.floor(bgsLen * 0.5)] || 0;
+            }
+            if (darkInk ? (bandBg > base2 - 12) : (bandBg < base2 + 14)) continue;
         }
         pick = b; break;
     }
@@ -727,6 +763,24 @@ function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refR
     const tightenMaxW = maxW > 260 ? maxW : 230;
     if ((tx1 - tx0) > tightenMaxW) return pick;
     return { top: ty0, bottom: ty1, x0: tx0, x1: tx1 };
+}
+
+// Layer 3：分屏副卡左翼纯净度守卫——真副卡左右为均匀毛玻璃（全量 31 例 p90-p10 <= 23.3），
+// 媒体卡在歌名左侧常驻方形专辑封面（亮度跨度 >= 50），仅检查候选墨迹严格左侧区域以免误伤超宽多车道条
+function hasCleanSubLeftWing(frame, cardX, sub) {
+    const x0 = cardX + 20;
+    const x1 = Math.min(cardX + 130, sub.x0 - 12);
+    if (x1 - x0 < 40) return true;
+    let len = 0;
+    for (let y = sub.top; y <= sub.bottom && len < scratchMedRow.length; y += 2) {
+        for (let x = x0; x <= x1 && len < scratchMedRow.length; x += 3) {
+            const o = (y * FRAME_WIDTH + x) * 4;
+            scratchMedRow[len++] = (frame[o] + frame[o + 1] + frame[o + 2]) / 3;
+        }
+    }
+    if (len < 16) return true;
+    sortRange(scratchMedRow, len);
+    return (scratchMedRow[Math.floor(len * 0.9)] - scratchMedRow[Math.floor(len * 0.1)]) <= 38;
 }
 
 function cardTopY(frame) {
@@ -902,7 +956,7 @@ function findClassicCards(frame) {
             if (sub) {
                 const cx = result.turn.x + result.turn.width / 2;
                 const sc = (sub.x0 + sub.x1) / 2;
-                if (Math.abs(sc - cx) > 105) sub = null;
+                if (Math.abs(sc - cx) > 105 || !hasCleanSubLeftWing(frame, result.turn.x, sub)) sub = null;
             }
             if (sub) {
                 const padS = (sub.x1 - sub.x0) <= 45 ? 14 : 52;
@@ -1062,10 +1116,11 @@ function findCards(frame) {
         let sub = result.turn && result.turn.format !== 'junction'
             ? findSubArrow(frame, 1500, 1800, subTop, 520, subTop, true, result.turn.darkInk, subRefRows) : null;
         // 副卡必须在卡片水平中心附近（±85，覆盖最右 2/5 激活车道如 case-054，同时拦截左对齐媒体歌词 >150px）
+        // 且左翼不能存在媒体专辑封面等高对比纹理（Layer 3）
         if (sub) {
             const cx = (result.turn.x + result.turn.width / 2);
             const sc = (sub.x0 + sub.x1) / 2;
-            if (Math.abs(sc - cx) > 85) sub = null;
+            if (Math.abs(sc - cx) > 85 || !hasCleanSubLeftWing(frame, result.turn.x, sub)) sub = null;
         }
         if (sub) {
             // 边距自适应：单个窄箭头用小边距（否则箭头在宽条里显得很小），车道组用大边距（含灰色部分）
