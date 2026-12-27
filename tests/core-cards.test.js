@@ -41,19 +41,28 @@ const blankRes = mod.findCards(blank);
 assert.strictEqual(blankRes.turn, null, 'blank dark frame must not detect turn');
 assert.strictEqual(blankRes.eta, null, 'blank dark frame must not detect eta');
 
-// 2. Synthetic iOS 26 blue-sign split junction frame should be detected and rendered
-const jFrame = makeFrame(20, 24, 30);
-// Draw iOS 26 dock edge at x=121 and Amap blue icon mark at (151, 569, 38, 36)
+// 2. Synthetic iOS 26 blue-sign split junction frame (with physical split gutter & ETA capsule) should be detected and rendered
+const jFrame = makeFrame(10, 12, 16);
+// Draw iOS 26 dock (x=0..121), left map panel (x=125..1308), right card stack (x=1319..1905)
 fillRect(jFrame, 0, 0, 121, H, 45, 50, 58);
+fillRect(jFrame, 125, 12, 1183, 696, 36, 44, 56);
 fillRect(jFrame, 151, 569, 20, 36, 40, 120, 240);
 fillRect(jFrame, 171, 569, 18, 36, 235, 240, 245);
-// Split right card & blue highway diagram (x=1420..1820, y=100..340)
-fillRect(jFrame, 1324, 12, 576, 340, 28, 34, 46);
+// Split ETA capsule at bottom of left map tile (y=620..692) with crisp top border & three bright text groups
+fillRect(jFrame, 145, 620, 1140, 72, 18, 22, 28);
+fillRect(jFrame, 490, 646, 120, 24, 240, 242, 246);
+fillRect(jFrame, 655, 646, 80, 24, 240, 242, 246);
+fillRect(jFrame, 780, 646, 120, 24, 240, 242, 246);
+// Split right card stack & blue highway diagram (x=1420..1800, y=100..330)
+fillRect(jFrame, 1319, 12, 586, 340, 28, 34, 46);
+fillRect(jFrame, 1319, 366, 586, 340, 28, 34, 46);
 fillRect(jFrame, 1420, 100, 380, 230, 30, 110, 220);
 fillRect(jFrame, 1360, 28, 120, 40, 245, 248, 252);
+assert.strictEqual(mod.classifyCarPlayLayout(jFrame).isSplit, true, 'synthetic split frame must be classified as split');
 const jRes = mod.findCards(jFrame);
 assert(jRes.turn && jRes.turn.source === 'dashboard' && jRes.turn.format === 'junction',
   'synthetic blue junction must be detected as dashboard/junction');
+assert(jRes.eta && jRes.eta.source === 'dashboard', 'synthetic split junction must also detect dashboard ETA');
 const jPx = mod.renderCard(jFrame, jRes.turn, 'map');
 assert(jPx && jPx.length === mod.appearance.turn.width * mod.appearance.turn.height * 4,
   'junction renderCard must return valid RGBA buffer');
@@ -91,4 +100,19 @@ assert(dcSrc.indexOf("process.on('SIGTERM'") >= 0 && shSrc.indexOf("process.on('
   'both components must register SIGTERM graceful shutdown');
 assert(dcSrc.indexOf('memory watchdog') >= 0, 'dashboard_cards must retain 200MB memory watchdog');
 
-console.log('OK: core synthetic card tests passed (5 groups)');
+// 6. V42 4-layer guard: iOS 26 fullscreen 3D daytime cruise (blue sky + bottom road pill + blue POI at 151,569) must never false-trigger
+const cruiseFrame = makeFrame(180, 210, 245); // bright daytime 3D sky/buildings
+fillRect(cruiseFrame, 0, 0, 121, H, 60, 64, 72); // iOS 26 Dock
+fillRect(cruiseFrame, 1320, 12, 580, 520, 40, 130, 225); // blue sky/buildings on right
+fillRect(cruiseFrame, 420, 600, 620, 120, 18, 20, 24); // dark 3D asphalt road at bottom
+fillRect(cruiseFrame, 490, 648, 120, 24, 245, 245, 245); // lane lines & road pill
+fillRect(cruiseFrame, 655, 648, 80, 24, 245, 245, 245);
+fillRect(cruiseFrame, 780, 648, 120, 24, 245, 245, 245);
+fillRect(cruiseFrame, 151, 569, 20, 36, 40, 120, 240); // transient blue+white map POI
+fillRect(cruiseFrame, 171, 569, 18, 36, 240, 240, 245);
+assert.strictEqual(mod.classifyCarPlayLayout(cruiseFrame).isSplit, false, 'fullscreen 3D cruise must not be classified as split');
+const cruiseRes = mod.findCards(cruiseFrame);
+assert.strictEqual(cruiseRes.turn, null, 'fullscreen 3D cruise must not false-trigger turn card');
+assert.strictEqual(cruiseRes.eta, null, 'fullscreen 3D cruise must not false-trigger ETA');
+
+console.log('OK: core synthetic card tests passed (6 groups)');

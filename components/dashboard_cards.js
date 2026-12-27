@@ -155,6 +155,59 @@ function pixelDifference(frame, a, b) {
         Math.abs(frame[a + 2] - frame[b + 2]);
 }
 
+// V42 第 1 层辅助：检测固定横线在 [y0..y1] 内的最佳水平边界占比（用于 ETA 胶囊/卡片顶边校验）
+function horizontalTopEdgeFrac(frame, x0, x1, y0, y1, stepX, diffTh) {
+    let best = 0;
+    for (let y = y0; y <= y1; y++) {
+        let hits = 0, tot = 0;
+        const rowA = (y - 3) * FRAME_WIDTH;
+        const rowB = (y + 3) * FRAME_WIDTH;
+        for (let x = x0; x <= x1; x += stepX) {
+            tot++;
+            if (pixelDifference(frame, (rowA + x) * 4, (rowB + x) * 4) > diffTh) hits++;
+        }
+        const frac = tot ? (hits / tot) : 0;
+        if (frac > best) best = frac;
+    }
+    return best;
+}
+
+// V42 辅助：计算区域亮度跨度 p90-p10（零分配，复用 scratchMedRow，区分均匀卡片底板与 3D 巡航杂乱路面）
+function regionLumSpan(frame, x0, y0, w, h, stepX, stepY) {
+    let len = 0;
+    const x1 = x0 + w, y1 = y0 + h;
+    for (let y = y0; y < y1 && len < scratchMedRow.length; y += stepY) {
+        const row = y * FRAME_WIDTH;
+        for (let x = x0; x < x1 && len < scratchMedRow.length; x += stepX) {
+            const o = (row + x) * 4;
+            scratchMedRow[len++] = (frame[o] + frame[o + 1] + frame[o + 2]) / 3;
+        }
+    }
+    if (len < 8) return 0;
+    sortRange(scratchMedRow, len);
+    return scratchMedRow[Math.floor(len * 0.9)] - scratchMedRow[Math.floor(len * 0.1)];
+}
+
+function mainEtaTopVisible(frame) {
+    let top = 0;
+    for (const x of [175, 230, 292, 355, 430, 490, 555, 610]) {
+        if (pixelDifference(frame, (569 * FRAME_WIDTH + x) * 4, (583 * FRAME_WIDTH + x) * 4) > 22) top++;
+    }
+    return top >= 4;
+}
+
+function classicMainEtaVisible(frame) {
+    let top = 0, right = 0;
+    for (let x = 200; x <= 760; x += 40) {
+        if (pixelDifference(frame, (580 * FRAME_WIDTH + x) * 4, (596 * FRAME_WIDTH + x) * 4) > 22) top++;
+    }
+    if (top < 10) return false;
+    for (let y = 602; y <= 698; y += 16) {
+        if (pixelDifference(frame, (y * FRAME_WIDTH + 792) * 4, (y * FRAME_WIDTH + 808) * 4) > 22) right++;
+    }
+    return right >= 4;
+}
+
 function hasMapMark(frame, x, y, width, height) {
     return sample(frame, x, y, width, height, iconBlue) > 0.17 &&
         sample(frame, x, y, width, height, bright) > 0.12;
@@ -180,7 +233,7 @@ function dashboardTileVisible(frame) {
     for (const y of [48, 104, 168, 232, 302]) {
         const p = (y * FRAME_WIDTH + 1308) * 4;
         const q = (y * FRAME_WIDTH + 1319) * 4;
-        if (pixelDifference(frame, p, q) > 38) edges++;
+        if (pixelDifference(frame, p, q) > 20) edges++;
     }
     if (edges < 3) return false;
 
@@ -332,10 +385,9 @@ function fitDashboardRows(frame, card) {
 
 function mainEtaCard(frame, regular, light) {
     const darkInk = sample(frame, 480, 608, 122, 63, etaLightBacking) > 0.78;
-    // Nearby labels can break the plate's top edge, so also accept three
-    // distinct groups of dark text on the brighter plate.
+    // V42 容器优先：浅色全屏 ETA 同步校验卡片顶边（实测全量真实用例 >= 6/8，拦截白天亮地图路面/标注误判）
     const arrival = sample(frame, 155, 602, 223, 43, darkGlyph);
-    if (darkInk && arrival > 0.085 && arrival < 0.45 &&
+    if (darkInk && mainEtaTopVisible(frame) && arrival > 0.085 && arrival < 0.45 &&
         sample(frame, 151, 648, 132, 52, darkGlyph) > 0.040 &&
         sample(frame, 291, 648, 160, 52, darkGlyph) > 0.035) return light;
     if (sample(frame, 480, 608, 122, 63, lightBacking) <= 0.78 && mainEtaVisible(frame) &&
@@ -346,6 +398,9 @@ function mainEtaCard(frame, regular, light) {
 }
 
 function dashboardEtaCard(frame, regular, light) {
+    // V42 容器优先：分屏 ETA 胶囊条须存在清晰水平顶边（全量真实用例=1.00，巡航态<=0.43）且远右翼底板无剧烈杂乱跳变（3D巡航>=121）
+    if (horizontalTopEdgeFrac(frame, 220, 1180, 610, 638, 16, 20) < 0.65) return null;
+    if (regionLumSpan(frame, 990, 644, 180, 28, 8, 4) > 85) return null;
     const regions = [[468, 635, 175, 51, 0.042], [645, 635, 105, 51, 0.030], [752, 635, 210, 51, 0.039]];
     if (sample(frame, 940, 641, 140, 30, etaLightBacking) > 0.78 &&
         regions.every(([x, y, width, height, minimum]) => {
@@ -382,13 +437,31 @@ function shiftedLightDashboardTurnVisible(frame) {
 }
 
 function amapMainTurnVisible(frame, card) {
-    const { x, y, width, darkInk } = card;
+    const { x, y, width, height, darkInk } = card;
     const backX = Math.max(x + 120, Math.min(545, x + width - 108));
     const backW = Math.max(48, Math.min(92, x + width - backX - 12));
     const roadW = Math.min(355, Math.max(160, width - 30));
     const backPred = darkInk ? lightBacking : amapTurnBacking;
     const inkPred = darkInk ? darkGlyph : bright;
-    return sample(frame, backX, y + 14, backW, 126, backPred) > 0.72 &&
+    // V42 容器优先：校验整卡底板覆盖率（全量真实用例>=0.79，巡航<=0.60）与清晰卡片右/下外边界
+    let rEdge = 0, bEdge = 0;
+    for (let i = 0; i < 6; i++) {
+        const py = y + 20 + i * 24;
+        if (pixelDifference(frame, (py * FRAME_WIDTH + x + width - 6) * 4,
+            (py * FRAME_WIDTH + x + width + 10) * 4) > 20) rEdge++;
+    }
+    if (darkInk && rEdge < 4) return false;
+    if (!darkInk && rEdge < 3) {
+        const botY = y + (height || 167);
+        for (let i = 0; i < 8; i++) {
+            const px = x + 30 + i * Math.floor((width - 60) / 7);
+            if (pixelDifference(frame, ((botY - 6) * FRAME_WIDTH + px) * 4,
+                ((botY + 10) * FRAME_WIDTH + px) * 4) > 20) bEdge++;
+        }
+        if (bEdge < 4) return false;
+    }
+    return sample(frame, x + 16, y + 12, width - 32, (height || 167) - 24, backPred, 4) > 0.62 &&
+        sample(frame, backX, y + 14, backW, 126, backPred) > 0.72 &&
         sample(frame, x + 15, y + 22, 100, 77, inkPred) > 0.055 &&
         sample(frame, x + 20, y + 105, roadW, 48, inkPred) > 0.035;
 }
@@ -476,7 +549,7 @@ function findRealViewDiagram(frame) {
 }
 
 // 自适应检测路口示意图（绿/蓝区域 bbox，未命中时兜底识别实景车道级大图）。有则返回 {x,y,w,h}，无则 null。
-function findDiagram(frame, card) {
+function findDiagram(frame, card, hasRealDock) {
     // 只在卡片内找示意图；按「连续绿/蓝块」取完整 bbox（允许中间有道路的暗色间隙）
     const xs = Math.max(card ? card.x + 4 : 1300, 1300);
     const xe = card ? Math.min(card.x + card.width - 4, 1919) : 1919;
@@ -540,7 +613,21 @@ function findDiagram(frame, card) {
         for (let y = miny; y <= maxy; y += 2) if (isD((y * FRAME_WIDTH + (maxx + 1)) * 4)) n++;
         if (n > minColHits) maxx++;
     }
-    return { x: minx, y: miny, w: maxx - minx + 1, h: maxy - miny + 1 };
+    const dg = { x: minx, y: miny, w: maxx - minx + 1, h: maxy - miny + 1 };
+    // V42 容器与几何守卫：真实分屏路口图必然位于右卡内部（上方留出顶栏 y>=55，宽高 180..540 x 120..380），
+    // 彻底拦截 3D 巡航右侧满屏蓝天/绿地（y=12, 586x518）或壁纸透绿误触发
+    if (dg.y < 55 || dg.x < 1335 || dg.w < 180 || dg.w > 540 || dg.h < 120 || dg.h > 380) {
+        return findRealViewDiagram(frame);
+    }
+    if (hasRealDock) {
+        const hy0 = Math.max(12, dg.y - 120);
+        const hy1 = Math.max(hy0 + 20, dg.y - 4);
+        const lightHdr = sample(frame, Math.min(1640, dg.x + 220), Math.max(14, dg.y - 58), 220, 44,
+            (r, g, b) => ((r * 77 + g * 150 + b * 29) >> 8) > 155) > 0.65;
+        const hdrInk = sample(frame, 1345, hy0, 90, hy1 - hy0, lightHdr ? darkGlyph : bright);
+        if (hdrInk < 0.05 || hdrInk > 0.65) return findRealViewDiagram(frame);
+    }
+    return dg;
 }
 
 // 路口图卡片：稳定对象（每帧只改坐标，保证 present 复用图层）
@@ -661,13 +748,25 @@ function findSubArrow(frame, xa, xb, ys, ye, minTop, useBandCheck, darkInk, refR
             scratchDipRing[dipIdx] = flag;
             dipIdx = (dipIdx + 1) % 12;
             if (dipCount >= 4) break;
-            if (!darkInk && useBandCheck) {
+            if (useBandCheck) {
                 if (rimState === 1 && (y - rimStartY) > 28) rimState = 0;
-                if (rimState === 0) {
-                    if (lastP50 >= refBg + 14) { rimState = 1; rimStartY = y; rimTrough = lastP35; }
+                if (!darkInk) {
+                    if (rimState === 0) {
+                        if (lastP50 >= refBg + 14) { rimState = 1; rimStartY = y; rimTrough = lastP35; }
+                    } else {
+                        if (lastP35 < rimTrough) rimTrough = lastP35;
+                        if (lastP50 >= refBg + 14 && rimTrough <= refBg - 6 && (refBg + 14 - rimTrough) >= 20) break;
+                    }
                 } else {
-                    if (lastP35 < rimTrough) rimTrough = lastP35;
-                    if (lastP50 >= refBg + 14 && rimTrough <= refBg - 6 && (refBg + 14 - rimTrough) >= 20) break;
+                    // V42：浅色主题同样启用液态玻璃双高光沿卡缝检测（跟踪 p80 避免粗黑路名拉低 p50 误停扫），
+                    // 即使更换更浅壁纸导致 p80 跌幅不足 45，只要出现「底边亮沿 -> p80 缝谷(降>=24) -> 下卡亮沿」仍稳断
+                    const hiRim = Math.max(refBg + 8, 218);
+                    if (rimState === 0) {
+                        if (lastP80 >= hiRim) { rimState = 1; rimStartY = y; rimTrough = lastP80; }
+                    } else {
+                        if (lastP80 < rimTrough) rimTrough = lastP80;
+                        if (lastP80 >= hiRim && rimTrough <= hiRim - 24) break;
+                    }
                 }
             }
         }
@@ -826,10 +925,24 @@ function arrowTopY(frame, card) {
     return -1;
 }
 
-// V35：自动判别 CarPlay 布局档位——iOS 26 紧凑缩放 Dock 边界在 x≈114..125（竖向边缘能量 ≥8500）；
-// ≤iOS 18（或关闭智能显示缩放）经典缩放 Dock 宽至 x≈133..159，同时满足 x=114..125 位于 Dock 内部纯色区（<5000）
-// 且 x=130..162 存在真实的经典 Dock 右边界（≥8000），避免把无 Dock 的合成测试帧误路由至经典分支。
-function isClassicZoomLayout(frame) {
+// V42 第 1 层：纯几何 CarPlay 布局与缩放档位分类器（彻底解耦高德蓝标与无边框 ETA 猜布局）
+// 1) 左侧 Dock 边界能量：iOS 26 紧凑 Dock 在 x=114..125（全量实车 >= 8563），≤iOS 18 经典 Dock 在 x=130..162（>= 8000 且 x=114..125 < 5000）
+// 2) iOS 26 分屏物理竖缝：左图右沿（x=1296..1314）与右卡左沿（x=1314..1326）贯穿整高直线占比（全量实车分屏 >= 0.782，全屏 <= 0.545）
+function bestVerticalLineFrac(frame, x0, x1) {
+    let best = 0;
+    for (let x = x0; x <= x1; x++) {
+        let hits = 0, tot = 0;
+        for (let y = 50; y <= 670; y += 4) {
+            tot++;
+            if (pixelDifference(frame, (y * FRAME_WIDTH + x - 2) * 4, (y * FRAME_WIDTH + x + 2) * 4) > 18) hits++;
+        }
+        const frac = tot ? (hits / tot) : 0;
+        if (frac > best) best = frac;
+    }
+    return best;
+}
+
+function classifyCarPlayLayout(frame) {
     let maxE26 = 0;
     for (let x = 114; x < 126; x++) {
         let e = 0;
@@ -840,21 +953,33 @@ function isClassicZoomLayout(frame) {
                 Math.abs(frame[o1 + 2] - frame[o2 + 2]);
         }
         if (e > maxE26) maxE26 = e;
-        if (maxE26 >= 5000) return false;
+        if (maxE26 >= 5000) break;
     }
-    let maxE18 = 0;
-    for (let x = 130; x < 163; x += 2) {
-        let e = 0;
-        for (let y = 80; y < 640; y += 4) {
-            const o1 = (y * FRAME_WIDTH + x - 2) * 4;
-            const o2 = (y * FRAME_WIDTH + x + 2) * 4;
-            e += Math.abs(frame[o1] - frame[o2]) + Math.abs(frame[o1 + 1] - frame[o2 + 1]) +
-                Math.abs(frame[o1 + 2] - frame[o2 + 2]);
+    if (maxE26 < 5000) {
+        let maxE18 = 0;
+        for (let x = 130; x < 163; x += 2) {
+            let e = 0;
+            for (let y = 80; y < 640; y += 4) {
+                const o1 = (y * FRAME_WIDTH + x - 2) * 4;
+                const o2 = (y * FRAME_WIDTH + x + 2) * 4;
+                e += Math.abs(frame[o1] - frame[o2]) + Math.abs(frame[o1 + 1] - frame[o2 + 1]) +
+                    Math.abs(frame[o1 + 2] - frame[o2 + 2]);
+            }
+            if (e > maxE18) maxE18 = e;
+            if (maxE18 >= 8000) {
+                return { zoom: 'classic', hasRealDock: true, isSplit: classicSplitPanelVisible(frame), gutterScore: 0 };
+            }
         }
-        if (e > maxE18) maxE18 = e;
-        if (maxE18 >= 8000) return true;
+        return { zoom: 'synthetic', hasRealDock: false, isSplit: false, gutterScore: 0 };
     }
-    return false;
+    const leftFrac = bestVerticalLineFrac(frame, 1296, 1314);
+    const rightFrac = bestVerticalLineFrac(frame, 1314, 1326);
+    const gutterScore = Math.min(leftFrac, rightFrac);
+    return { zoom: 'ios26', hasRealDock: true, isSplit: gutterScore >= 0.66, gutterScore: gutterScore };
+}
+
+function isClassicZoomLayout(frame) {
+    return classifyCarPlayLayout(frame).zoom === 'classic';
 }
 
 function classicIsQuickDestTile(frame) {
@@ -900,6 +1025,8 @@ function classicMainTurnVisible(frame, card) {
 }
 
 function classicMainEtaCard(frame, regular, light) {
+    // V42 容器优先：经典全屏 ETA 须存在清晰的顶边与右边轮廓（全量真实用例 15/15 与 7/7，巡航 <= 8/15）
+    if (!classicMainEtaVisible(frame)) return null;
     const isLight = sample(frame, 630, 610, 140, 74, etaLightBacking) > 0.78;
     const inkPred = isLight ? darkGlyph : bright;
     if (!isLight && sample(frame, 630, 610, 140, 74, lightBacking) > 0.78) return null;
@@ -915,6 +1042,8 @@ function classicMainEtaCard(frame, regular, light) {
 }
 
 function classicDashboardEtaCard(frame, regular, light) {
+    // V42 容器优先：经典分屏 ETA 须存在清晰顶边（全量真实用例 1.00，巡航 <= 0.34）
+    if (horizontalTopEdgeFrac(frame, 220, 1080, 582, 606, 20, 20) < 0.60) return null;
     const isLight = sample(frame, 950, 608, 140, 40, etaLightBacking) > 0.78;
     const inkPred = isLight ? darkGlyph : bright;
     if (!isLight && sample(frame, 950, 608, 140, 40, lightBacking) > 0.78) return null;
@@ -926,21 +1055,23 @@ function classicDashboardEtaCard(frame, regular, light) {
     return ok ? (isLight ? light : regular) : null;
 }
 
-function findClassicCards(frame) {
+function findClassicCards(frame, isSplitPanel) {
     const result = { turn: null, eta: null };
     classicDashboardTurn.y = classicDashboardTurn.baseY;
     classicDashboardTurnLight.y = classicDashboardTurnLight.baseY;
 
-    if (classicSplitPanelVisible(frame) && !classicMainTurnVisible(frame, classicMainTurn)) {
+    const splitActive = typeof isSplitPanel === 'boolean' ? isSplitPanel : classicSplitPanelVisible(frame);
+    if (splitActive && !classicMainTurnVisible(frame, classicMainTurn)) {
         if (classicIsQuickDestTile(frame)) return result;
         const lightCard = sample(frame, 1680, 60, 140, 80, lightBacking) > 0.72;
+        const darkCardBg = sample(frame, 1680, 60, 140, 80, (r, g, b) => Math.max(r, g, b) < 135) > 0.60;
         if (lightCard) {
             if (sample(frame, 1175, 58, 100, 100, darkGlyph) > 0.05 &&
                 sample(frame, 1285, 68, 260, 88, darkGlyph) > 0.035 &&
                 sample(frame, 1175, 160, 360, 62, darkGlyph) > 0.03) {
                 result.turn = classicDashboardTurnLight;
             }
-        } else {
+        } else if (darkCardBg) {
             if (sample(frame, 1175, 58, 100, 100, bright) > 0.05 &&
                 sample(frame, 1285, 68, 260, 88, bright) > 0.03 &&
                 sample(frame, 1175, 160, 360, 62, bright) > 0.025) {
@@ -948,6 +1079,12 @@ function findClassicCards(frame) {
             }
         }
         if (result.turn) {
+            // V42 第 3 层双向互验：经典分屏导航主卡须与合法分屏 ETA 同时存在，彻底杜绝非导航分屏卡误判
+            result.eta = classicDashboardEtaCard(frame, classicDashboardEta, classicDashboardEtaLight);
+            if (!result.eta) {
+                result.turn = null;
+                return result;
+            }
             const top = arrowTopY(frame, result.turn);
             if (top >= 0) result.turn.y = Math.max(0, top - result.turn.rows[0][0] - 10);
             const subTop = result.turn.y + 80;
@@ -970,7 +1107,6 @@ function findClassicCards(frame) {
                 subTurnCardSplit.width = sw; subTurnCardSplit.height = sh;
                 result.subturn = subTurnCardSplit;
             }
-            result.eta = classicDashboardEtaCard(frame, classicDashboardEta, classicDashboardEtaLight);
         }
         return result;
     }
@@ -993,6 +1129,11 @@ function findClassicCards(frame) {
 
     if (result.turn) {
         result.eta = classicMainEtaCard(frame, classicMainEta, classicMainEtaLight);
+        // V42 第 3 层双向互验：经典全屏普通主卡须与合法全屏 ETA 同时存在，拦截任何巡航态误判
+        if (!result.eta) {
+            result.turn = null;
+            return result;
+        }
         const fullDark = !!result.turn.darkInk;
         const subStart = result.turn.y + result.turn.height + 2;
         const subEnd = Math.min(FRAME_HEIGHT - 1, subStart + 92);
@@ -1034,25 +1175,33 @@ function findCards(frame) {
     dashboardTurnLight.y = dashboardTurnLight.baseY;
     dashboardTurnLightCompact.y = dashboardTurnLightCompact.baseY;
     dashboardTurnCompact.y = dashboardTurnCompact.baseY;
-    if (isClassicZoomLayout(frame)) return findClassicCards(frame);
-    // 先判高德原蓝标（保持存量 44 例路由零变动），再兜底兼容百度/通用 CarPlay 分屏与全屏（不再依赖蓝标碰运气）
-    const amapSplit = hasMapMark(frame, 151, 569, 38, 36);
-    const amapFull = !amapSplit && hasMapMark(frame, 686, 663, 29, 34);
-    const fallbackFull = !amapSplit && !amapFull && (
-        !!mainEtaCard(frame, mainEta, mainEtaLight) ||
-        (sample(frame, 686, 663, 29, 34, bright) > 0.15 && (
-            amapMainTurnVisible(frame, mainTurn) ||
-            amapMainTurnVisible(frame, mainTurnWithControls) ||
-            amapMainTurnVisible(frame, mainTurnWithControlsRight) ||
-            amapMainTurnVisible(frame, mainTurnLight)
-        ))
-    );
-    const fallbackSplit = !amapSplit && !amapFull && !fallbackFull && (
-        !!dashboardEtaCard(frame, dashboardEta, dashboardEtaLight) ||
-        (dashboardTileVisible(frame) && sample(frame, 151, 569, 38, 36, bright) > 0.12)
-    );
-    if (amapSplit || fallbackSplit) {
-        const dg = findDiagram(frame, junctionTurn);
+    // V42 第 1 层：纯几何布局定型（实车帧按 Dock + 分屏物理竖缝绝对隔离分屏与全屏；无 Dock 合成测试帧保留原蓝标兜底）
+    const layout = classifyCarPlayLayout(frame);
+    if (layout.zoom === 'classic') return findClassicCards(frame, layout.isSplit);
+    const hasRealDock = layout.hasRealDock;
+    let routeSplit = false, routeFull = false;
+    if (hasRealDock) {
+        routeSplit = layout.isSplit;
+        routeFull = !layout.isSplit;
+    } else {
+        const amapSplit = hasMapMark(frame, 151, 569, 38, 36);
+        const amapFull = !amapSplit && hasMapMark(frame, 686, 663, 29, 34);
+        routeFull = amapFull || (!amapSplit && (
+            !!mainEtaCard(frame, mainEta, mainEtaLight) ||
+            (sample(frame, 686, 663, 29, 34, bright) > 0.15 && (
+                amapMainTurnVisible(frame, mainTurn) ||
+                amapMainTurnVisible(frame, mainTurnWithControls) ||
+                amapMainTurnVisible(frame, mainTurnWithControlsRight) ||
+                amapMainTurnVisible(frame, mainTurnLight)
+            ))
+        ));
+        routeSplit = amapSplit || (!routeFull && (
+            !!dashboardEtaCard(frame, dashboardEta, dashboardEtaLight) ||
+            (dashboardTileVisible(frame) && sample(frame, 151, 569, 38, 36, bright) > 0.12)
+        ));
+    }
+    if (routeSplit) {
+        const dg = findDiagram(frame, junctionTurn, hasRealDock);
         if (dg) {
             // 有示意图 → 路口图（自适应坐标，兼容带/不带路名与深浅主题）
             junctionCard.diagram = dg;
@@ -1070,10 +1219,13 @@ function findCards(frame) {
             junctionCard.darkInk = lightHeader;
             result.turn = junctionCard;
             result.eta = dashboardEtaCard(frame, dashboardEta, dashboardEtaLight);
+            if (hasRealDock && !result.eta) { result.turn = null; return result; }
             return result;
         }
         const lightDashCard = sample(frame, 1730, 54, 110, 69, lightBacking) > 0.60 ||
             sample(frame, 1730, 115, 110, 65, lightBacking) > 0.60;
+        const darkDashBacking = !lightDashCard &&
+            sample(frame, 1730, 54, 110, 69, (r, g, b) => Math.max(r, g, b) < 135) > 0.50;
         if (junctionVisible(frame, junctionTurn)) {
             // The illustration is copied as-is. Only the header's ink polarity changes.
             const lightHeader = sample(frame, 1630, 18, 240, 56, lightBacking) > 0.85 &&
@@ -1084,16 +1236,21 @@ function findCards(frame) {
         else if (lightDashboardTurnVisible(frame)) result.turn = dashboardTurnLight;
         else if (compactLightDashboardTurnVisible(frame)) result.turn = dashboardTurnLightCompact;
         else if (shiftedLightDashboardTurnVisible(frame)) result.turn = dashboardTurnLight;
-        // V27：浅色分屏卡片与深色分屏卡片严格互斥（同 dashboardEtaCard / mainEtaCard），
-        // 避免白天浅色未导航/常用地点建议卡（case-055）落入深色 bright / dashboardTileVisible 分支把浅色卡底误判为亮字
-        else if (!lightDashCard &&
+        // V42 容器优先：浅色与深色分屏卡片严格互斥，且所有深色分支均须通过 !isQuickDestTile 与深色卡底校验（删除绕过黑名单的裸 || 兜底）
+        else if (darkDashBacking && !isQuickDestTile(frame) &&
             sample(frame, 1350, 64, 85, 21, bright) > 0.065 &&
             sample(frame, 1443, 73, 165, 34, bright) > 0.048 &&
             sample(frame, 1351, 150, 265, 31, bright) > 0.075) result.turn = dashboardTurnCompact;
-        else if (!lightDashCard && (dashboardTileVisible(frame) ||
+        else if (darkDashBacking && !isQuickDestTile(frame) && (dashboardTileVisible(frame) ||
             (sample(frame, 1350, 78, 80, 86, bright) > 0.065 &&
              sample(frame, 1442, 80, 225, 86, bright) > 0.028 &&
              sample(frame, 1340, 157, 350, 57, bright) > 0.026))) result.turn = dashboardTurn;
+        // V42 第 3 层双向互验：实车分屏导航主卡须与合法分屏 ETA 同时存在，彻底拦截日历/通话/单按钮常用地/巡航等非导航分屏卡片
+        result.eta = result.turn ? dashboardEtaCard(frame, dashboardEta, dashboardEtaLight) : null;
+        if (hasRealDock && result.turn && !result.eta) {
+            result.turn = null;
+            return result;
+        }
         // 副卡片（下个转弯预览）：中控主卡下方中间的小箭头，位置随布局浮动，自适应找。
         // 普通卡的 y 跟随实际箭头位置（应对卡片整体下移的布局）
         if (result.turn && result.turn.format !== 'junction' && result.turn.rows) {
@@ -1135,9 +1292,7 @@ function findCards(frame) {
             subTurnCardSplit.width = sw; subTurnCardSplit.height = sh;
             result.subturn = subTurnCardSplit;
         }
-        // V32：无有效主卡（非导航/巡航态）时严禁输出孤立 ETA，拦截百度/高德等巡航底栏（如 case-062「已行驶--米 <1分钟」）
-        result.eta = result.turn ? dashboardEtaCard(frame, dashboardEta, dashboardEtaLight) : null;
-    } else if (amapFull || fallbackFull) {
+    } else if (routeFull) {
         if (junctionVisible(frame, mainJunctionCompact)) result.turn = mainJunctionCompact;
         else if (junctionVisible(frame, mainJunctionTurn)) result.turn = mainJunctionTurn;
         // Both control labels can be mistaken for guidance in the normal position.
@@ -1162,8 +1317,12 @@ function findCards(frame) {
         } else if (amapMainTurnVisible(frame, mainTurnLight)) {
             result.turn = mainTurnLight;
         }
-        // V32：全屏路径同步绑定主卡与 ETA，杜绝无主卡时的孤立 ETA 误检
+        // V42 第 3 层双向互验：除全屏大路口图（示意图覆盖底部 ETA 槽位，如 case-017/042）外，
+        // 实车全屏普通主卡须与合法全屏 ETA 同时存在，彻底杜绝巡航态误显
         result.eta = result.turn ? mainEtaCard(frame, mainEta, mainEtaLight) : null;
+        if (hasRealDock && result.turn && result.turn.format !== 'junction' && !result.eta) {
+            result.turn = null;
+        }
         // 全屏布局的副卡片：无论顶部是否出现「退出导航/播报模式」按钮（主卡下移 108px），
         // 副卡始终紧贴主卡（或路口示意图）底边下方 ~74px 的深色条内，先核验条底色再搜索，
         // 既补齐 case-008/009 按钮态漏识别与 case-032/034 灰白车道，又杜绝 case-035 左对齐换行路名误判。
@@ -2422,10 +2581,10 @@ function buildLayoutFmtKey(detected, daylight) {
         Math.round(t.y / 8) + 'x' + Math.round(t.height / 8) + '/' + subKey + '/' + (daylight ? 'D' : 'N');
 }
 
-// V40 微秒级局部 ROI 像素指纹：同时覆盖 iOS 26 紧凑缩放与 ≤iOS 18 经典缩放的分屏（x=1148..1908）/全屏（x=120..810）主副卡与 ETA
+// V42 微秒级局部 ROI 像素指纹：完整覆盖全量 78 组实车（含 y=12 通话态顶卡、y=476 高路口图/下移副卡、y=576 全屏路口副卡与经典缩放）
 const ROI_ZONES = [
-    [1148, 32, 1908, 390, 20, 14],   // 分屏右上主卡 + 副卡 + 路口图（兼容经典缩放左移至 x≈1152）
-    [120, 8, 810, 560, 20, 16],      // 全屏左上主卡 + 按钮栏 + 副卡 + 路口图（兼容经典缩放宽至 x≈800）
+    [1148, 10, 1908, 490, 20, 14],   // 分屏右上主卡 + 副卡 + 路口图（含顶部 y=12 通话态与底部 y=476 路口/下移副卡）
+    [120, 8, 810, 584, 20, 16],      // 全屏左上主卡 + 按钮栏 + 副卡 + 路口图（含经典缩放宽至 x≈800 与全屏路口副卡 y=576）
     [130, 568, 1136, 712, 24, 14],   // 分屏 + 全屏底部 ETA
     [820, 140, 1140, 420, 64, 64]    // 地图中央昼夜亮度稀疏抽样
 ];
@@ -2637,12 +2796,16 @@ function run(continuous = process.argv.includes('--continuous')) {
                 } else {
                     candKey = fmtKey; candFrames = 1;
                 }
-                // 未确认前保持上一张稳定纹理；最多连续定格 2 拍（~0.6s），防止极端连续动态卡死
+                // 未确认前保持上一张稳定纹理；导航中最多连续定格 2 拍防卡死，但空闲态（none→导航）绝不强行放行未确认形态
                 let holdRender = (heldFmtKey !== '' && fmtKey !== heldFmtKey);
                 if (holdRender) {
                     if (++holdFrames > 2) {
-                        heldFmtKey = fmtKey; candKey = ''; candFrames = 0; holdFrames = 0;
-                        holdRender = false;
+                        if (heldFmtKey !== 'none') {
+                            heldFmtKey = fmtKey; candKey = ''; candFrames = 0; holdFrames = 0;
+                            holdRender = false;
+                        } else {
+                            holdFrames = 2;
+                        }
                     }
                 }
                 logDetect(target, detected);
@@ -2659,10 +2822,13 @@ function run(continuous = process.argv.includes('--continuous')) {
                         }
                     } catch (e) {}
                 }
-                hadNavCards = Boolean(detected.turn || detected.eta);
+                // V42 非对称节流：空闲态未通过防抖确认前不提前置 hadNavCards=true，避免单帧巡航毛刺立刻加速至 260ms 误确认
+                if (!holdRender || heldFmtKey !== 'none') {
+                    hadNavCards = Boolean(detected.turn || detected.eta);
+                }
                 if (roiSame && !holdRender) staticFrames++;
                 else { staticFrames = 0; lastRoiHash = roiHash; }
-                const interval = !hadNavCards ? IDLE_CAPTURE_INTERVAL
+                const interval = !hadNavCards ? (holdRender ? STATIC_CAPTURE_INTERVAL : IDLE_CAPTURE_INTERVAL)
                     : (holdRender || staticFrames < 2 ? CAPTURE_INTERVAL : STATIC_CAPTURE_INTERVAL);
                 nextCapture = Date.now() + interval;
                 if (target !== lastTarget) { hide(); lastTarget = target; lastRoiHash = roiHash; hadNavCards = Boolean(detected.turn || detected.eta); }
@@ -2792,7 +2958,7 @@ function run(continuous = process.argv.includes('--continuous')) {
     console.log(continuous ? 'dashboard cards running continuously' : 'dashboard card trial ready');
 }
 
-module.exports = { parseActiveMap, activeMap, appearance, cardPlacement, renderCard, findCards, acquirePixels, cardSignature, inkDiffRatio, shouldHoldVisualJump, buildLayoutFmtKey, computeRoiHash };
+module.exports = { parseActiveMap, activeMap, appearance, cardPlacement, renderCard, findCards, classifyCarPlayLayout, acquirePixels, cardSignature, inkDiffRatio, shouldHoldVisualJump, buildLayoutFmtKey, computeRoiHash };
 if (require.main === module) {
     // 热更新：源文件被 replace 时自动退出，systemd(Restart=always) 立刻用新代码重启，免手动 restart。
     try {
